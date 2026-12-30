@@ -24,8 +24,16 @@
         if (!p.layer) for (const c of [p.poly, ...(p.holes || []).map(h => h.poly)]) inner.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(c.map(v)), line));
         this.root.add(G); this.parts.push([p.id, G]);
       }
-      this.handles = [];
-      if (model.handle) for (const id of ['front', 'back']) {
+      this.handles = []; this.surf = null;
+      if (model.surf) {
+        const { pts, nx, ny } = model.surf, g = new T.BufferGeometry(), U = [], ix = [], w = nx + 1; for (const p of pts) U.push(...uv(p[0], p[1])); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * w + i; ix.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
+        g.setAttribute('position', new T.BufferAttribute(new Float32Array(pts.length * 3), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(ix); const G = both(g); G.children.forEach(c => c.frustumCulled = false); this.root.add(G); this.surf = g;
+      }
+      if (model.handle && model.handle.kind === 'flat') for (const id of ['front', 'back']) {
+        const h = model.handle, s = h.span / 2, c = h.cx[id], b = 7, r = h.rise * .8, q = new T.Shape(), arc = (R, y0, rev) => { const a = []; for (let i = 0; i <= 24; i++) { const f = Math.PI * i / 24, k = Math.sign(Math.cos(f)) * Math.abs(Math.cos(f)) ** .6; a.push([c - R * k, y0 + (r - (s - R > 0 ? s - R : 0)) * Math.sin(f) ** .7]); } return rev ? a.reverse() : a; };
+        const o = [[c - s - b, h.y], ...arc(s + b, h.H, 0).map(p => [p[0], p[1] + (p[1] > h.H + 1 ? b * 1.6 : 0)]), [c + s + b, h.y], [c + s - b, h.y], ...arc(s - b, h.H, 1), [c - s + b, h.y]]; o.forEach((p, i) => q[i ? 'lineTo' : 'moveTo'](p[0], p[1]));
+        const k = new T.Mesh(new T.ShapeGeometry(q), new T.MeshStandardMaterial({ color: inside, roughness: .95, side: T.DoubleSide })); k.position.z = -1.4; k.castShadow = true; this.parts.find(z => z[0] === id)[1].add(k); this.handles.push(k);
+      } else if (model.handle) for (const id of ['front', 'back']) {
         const h = model.handle, s = h.span / 2, c = h.cx[id], pts = [[-s, h.y, -3.2], [-s, h.H, -3.4], [-s * .97, h.H + h.rise * .55, -3.4], [-s * .55, h.H + h.rise * .94, -3.4], [0, h.H + h.rise, -3.4], [s * .55, h.H + h.rise * .94, -3.4], [s * .97, h.H + h.rise * .55, -3.4], [s, h.H, -3.4], [s, h.y, -3.2]].map(q => new T.Vector3(c + q[0], q[1], q[2]));
         if (h.kind === 'rope') { pts.unshift(new T.Vector3(c - s, h.y - 1, 1.6)); pts.push(new T.Vector3(c + s, h.y - 1, 1.6)); }
         const k = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts, false, 'centripetal'), 90, h.kind === 'rope' ? 2.2 : 1.9, 10), new T.MeshStandardMaterial({ color: h.kind === 'rope' ? 0xf1ece0 : 0xa97b48, roughness: .9 })); k.castShadow = true;
@@ -51,6 +59,7 @@
       this.t = t; const m = this.m, M = pose(m, t); for (const [id, G] of this.parts) { G.matrix.set(...M[id]); G.matrixWorldNeedsUpdate = true; }
       this.handles.forEach(h => h.visible = t > .985);
       const S = STAND[m.stand], q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().set(...S[0], 0, ...S[1], 0, ...S[2], 0, 0, 0, 0, 1)); this.root.quaternion.identity().slerp(q, stage(t, .05, .95)); this.root.position.set(0, 0, 0);
+      if (this.surf) { const P = this.surf.attributes.position; m.surf.pts.forEach((p, i) => P.setXYZ(i, ...m.surf.map(p[0], p[1], t))); P.needsUpdate = true; this.surf.computeVertexNormals(); }
       if (this.fan) {
         const F = m.fan, P = this.fan.g.attributes.position, k = stage(t, .5, .7); this.fan.QF.forEach(([q, f], i) => { const p = conePoint(F, q, f, t); if (f > F.a + F.ph && k) { const r = Math.hypot(p[0], p[2]), s = 1 - .5 * k / r; p[0] *= s; p[2] *= s; } P.setXYZ(i, ...p); }); P.needsUpdate = true; this.fan.g.computeVertexNormals();
         if (this.disc) { const { D, dg, rs, N } = this.disc, d = m.disc, A = dg.attributes.position, b = stage(t, .15, .35) * (Math.PI / 2 + Math.asin(F.sin)); let i = 0; for (const r of rs) for (let j = 0; j <= N; j++) { const a = j / N * 2 * Math.PI, e = Math.max(0, r - d.rad), R = Math.min(r, d.rad) + e * Math.cos(b); A.setXYZ(i++, R * Math.cos(a), R * Math.sin(a), e * Math.sin(b)); } A.needsUpdate = true; dg.computeVertexNormals();

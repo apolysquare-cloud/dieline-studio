@@ -1,0 +1,190 @@
+/* More pack shapes. Folded shapes are hinged panels like engine.js.
+   Soft and formed shapes (pouches, plates, trays, tape) are one printed sheet with a function that places every point in 3D. */
+(function (root) {
+  const { D, clamp, stage, roundRect, circle, rect, trayWalls, win, tube, dist } = PK.parts, quarter = (a, b) => t => 90 * D * stage(t, a, b);
+  const blank = () => ({ mates: [], extra: [], creases: [], dims: [] }), Q = Math.PI;
+  const ring = (c, r) => [{ c, r, a0: 0, a1: Q }, { c, r, a0: Q, a1: 2 * Q }], frustum = (a, b, c, d, h) => h / 3 * (a * b + c * d + Math.sqrt(a * b * c * d)) / 1e6;
+
+  /* exact fold angles of a two-triangle corner web between two walls leaning alike. d = edge lean in the flat, f = wall fold */
+  function web(d, f) {
+    const s = Math.sin(d), c = Math.cos(d), cf = Math.cos(f), sf = Math.sin(f), w = Q / 4 - d, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sc = (a, k) => a.map(v => v * k), add = (a, b) => a.map((v, i) => v + b[i]), len = a => Math.sqrt(dot(a, a)), cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const e1 = [-s, -c * cf, -c * sf], e2 = [-c * cf, -s, -c * sf], u = [-c, s * cf, s * sf], N = [0, -sf, cf], h = Math.acos(clamp(dot(e1, e2), -1, 1)) / 2;
+    if (f < 1e-6) return [0, 0];
+    let k = cr(e1, e2); k = len(k) > 1e-7 ? sc(k, 1 / len(k)) : sc([1, -1, 0], Math.SQRT1_2);
+    const m = sc(add(e1, e2), 1 / len(add(e1, e2))), a = Math.cos(w) / Math.cos(h), b = Math.sqrt(Math.max(0, 1 - a * a)); let best = null;
+    for (const g of [1, -1]) { const v = add(sc(m, a), sc(k, g * b)), F1 = Math.atan2(-dot(v, N), dot(v, u)); if (F1 >= -1e-9 && (!best || F1 > best[0])) { const p = sc(add(sc(v, Math.cos(w)), sc(e1, -1)), 1 / Math.sin(w)), q = sc(add(e2, sc(v, -Math.cos(w))), 1 / Math.sin(w)); let n = cr(v, e1); n = sc(n, 1 / len(n)); best = [F1, Math.atan2(-dot(q, n), dot(q, p))]; } }
+    return best;
+  }
+
+  /* leakproof tray: continuous corners folded as webs, optional top flaps */
+  function webbox(o) {
+    const { L, W, H } = o, a = (o.flare || 0) * D, S = H / Math.cos(a), k = S * Math.sin(a), l0 = L - 2 * H * Math.tan(a), w0 = W - 2 * H * Math.tan(a), l = Math.max(30, l0), w = Math.max(25, w0), P = [], C = blank(), d = Math.atan(Math.sin(a)), end = o.flaps ? .5 : .75;
+    const fw = t => (90 * D - a) * stage(t, 0, end), dih = Math.acos(Math.sin(a) ** 2), press = t => stage(t, end, end + .15);
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, l, w) });
+    const def = { F: [[0, 0], [l, 0], [l + k, -S], [-k, -S]], K: [[l, w], [0, w], [-k, w + S], [l + k, w + S]], L: [[0, w], [0, 0], [-S, -k], [-S, w + k]], R: [[l, 0], [l, w], [l + S, w + k], [l + S, -k]] };
+    for (const [i, nm] of [['F', 'Front'], ['K', 'Back'], ['L', 'Right side'], ['R', 'Left side']]) P.push({ id: 'w' + i, name: nm, poly: def[i], parent: 'base', hinge: [def[i][0], def[i][1]], fold: fw, face: 1 });
+    for (const [A, i, B, j] of [['F', 0, 'L', 1], ['F', 1, 'R', 0], ['K', 1, 'L', 0], ['K', 0, 'R', 1]]) {
+      const c = def[A][i], f = def[A][3 - i], s = def[B][3 - j], m = [(f[0] + s[0]) / 2, (f[1] + s[1]) / 2], id = 'g' + A + B;
+      P.push({ id, name: '', poly: [c, f, m], parent: 'w' + A, hinge: [c, f], fold: t => { const v = web(d, fw(t))[0]; return v + (dih - v) * press(t); }, layer: 1 });
+      P.push({ id: id + '2', name: '', poly: [c, m, s], parent: id, hinge: [c, m], fold: t => web(d, fw(t))[1], layer: 2, flip: 1 });
+      C.extra.push([c, s]); C.mates.push([id + '2', s, 'w' + B, s, 1]);
+    }
+    if (o.flaps) {
+      const y = 90 * D + a, up = (u, v) => t => y * stage(t, u, v), q = W * .64, z = Math.min(W * .34, L * .3), T = 6;
+      P.push({ id: 'tF', name: 'Top flap', poly: [[l + k, -S], [-k, -S], [-k + T, -S - q], [l + k - T, -S - q]], parent: 'wF', hinge: [[l + k, -S], [-k, -S]], fold: up(.86, 1), face: 1 });
+      P.push({ id: 'tK', name: 'Inner flap', poly: [[-k, w + S], [l + k, w + S], [l + k - T, w + S + q], [-k + T, w + S + q]], parent: 'wK', hinge: [[-k, w + S], [l + k, w + S]], fold: up(.76, .92), layer: 1 });
+      P.push({ id: 'tL', name: 'Side flap', small: 1, poly: [[-S, -k], [-S, w + k], [-S - z, w + k - z * .35], [-S - z, -k + z * .35]], parent: 'wL', hinge: [[-S, -k], [-S, w + k]], fold: up(.66, .82), layer: 3 });
+      P.push({ id: 'tR', name: 'Side flap', small: 1, poly: [[l + S, w + k], [l + S, -k], [l + S + z, -k + z * .35], [l + S + z, w + k - z * .35]], parent: 'wR', hinge: [[l + S, w + k], [l + S, -k]], fold: up(.66, .82), layer: 3 });
+    }
+    C.dims.push([def.F[3], def.F[2], 'L rim'], [def.R[3], def.R[2], 'W rim'], [[0, w * .5], [l, w * .5], 'Base ' + l.toFixed(1)], [[l * .25, w], [l * .25, w + S], 'Wall ' + S.toFixed(1)]);
+    return { panels: P, ...C, problems: l0 < 30 || w0 < 25 ? ['The lean leaves no usable base. Reduce the lean or the height.'] : [], volume: frustum(l, w, L, W, H), stand: 'base' };
+  }
+
+  /* corrugated mailer with rolled side walls: pizza and shipping boxes */
+  function mailer(o) {
+    const { L, W, H, t: th } = o, P = [], C = blank(), r = Math.max(2.4, 2 * th + .4), ear = Math.min(W * .42, 70), g = Math.max(1, th), h2 = H - th, sl = Math.min(40, W * .22), ys = [W * .25, W * .75];
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, L, W), holes: [] });
+    P.push({ id: 'F', name: 'Front', poly: [[0, 0], [L, 0], [L, -H], [0, -H]], parent: 'base', hinge: [[0, 0], [L, 0]], fold: quarter(0, .3), face: 1 });
+    P.push({ id: 'K', name: 'Back', poly: [[L, W], [0, W], [0, W + H], [L, W + H]], parent: 'base', hinge: [[L, W], [0, W]], fold: quarter(0, .3), face: 1 });
+    for (const [w, y, s] of [['F', 0, -1], ['K', W, 1]]) for (const [x, q] of [[0, -1], [L, 1]]) { const a = [x, y + s * g], b = [x, y + s * (H - g)]; P.push({ id: w + 'e' + q, name: '', poly: [a, b, [x + q * ear, y + s * (H - g - 3)], [x + q * ear, y + s * (g + 3)]], parent: w, hinge: [a, b], fold: quarter(.15, .4), layer: 1 }); }
+    for (const [x, q, nm] of [[0, -1, 'Right side'], [L, 1, 'Left side']]) {
+      const X = v => x + q * v, id = 's' + q, inset = Math.max(1.5, th);
+      P.push({ id, name: nm, poly: [[X(0), 0], [X(0), W], [X(H), W], [X(H), 0]], parent: 'base', hinge: [[X(0), 0], [X(0), W]], fold: quarter(.36, .55), face: 1 });
+      P.push({ id: id + 'r', name: '', poly: [[X(H), inset], [X(H), W - inset], [X(H + r), W - inset], [X(H + r), inset]], parent: id, hinge: [[X(H), inset], [X(H), W - inset]], fold: quarter(.52, .66) });
+      const e = H + r + h2, tab = th + 1.5, edge = []; for (const y of ys) edge.push([X(e), y - sl / 2], [X(e + tab), y - sl / 2 + 2], [X(e + tab), y + sl / 2 - 2], [X(e), y + sl / 2]);
+      P.push({ id: id + 'i', name: '', poly: [[X(H + r), W - inset], [X(H + r), inset], [X(e), inset], ...edge, [X(e), W - inset]], parent: id + 'r', hinge: [[X(H + r), inset], [X(H + r), W - inset]], fold: quarter(.56, .74) });
+      for (const y of ys) { const a = x - q * (r - th / 2 - .3), b = x - q * (r + th / 2 + .9); P[0].holes.push(roundRect(Math.min(a, b), y - sl / 2 - 1, Math.max(a, b), y + sl / 2 + 1, .3)); }
+      C.mates.push(['F', [x, -H], id, [X(H), 0]], ['K', [x, W + H], id, [X(H), W]]);
+    }
+    const y1 = W + H, y2 = y1 + W, k = Math.min(o.tuckD || clamp(H * .85, 10, 60), H - 1), c = r + 1; C.auto = { tuckD: k };
+    P.push({ id: 'lid', name: 'Lid', poly: rect(0, y1, L, y2), parent: 'K', hinge: [[0, y1], [L, y1]], fold: quarter(.8, 1), face: 1 });
+    P.push({ id: 'tuck', name: 'Front tuck', poly: [[c, y2], [L - c, y2], [L - c, y2 + k * .45], [L - c - 8, y2 + k], [c + 8, y2 + k], [c, y2 + k * .45]], parent: 'lid', hinge: [[c, y2], [L - c, y2]], fold: quarter(.7, .84), layer: 3 });
+    C.mates.push(['lid', [0, y2], 'F', [0, -H]], ['lid', [L, y2], 'F', [L, -H]]); if (o.window) P.find(p => p.id === 'lid').holes = [win(0, y1, L, y2)];
+    C.dims.push([[0, W * .5], [L, W * .5], 'L'], [[L * .82, 0], [L * .82, W], 'W'], [[L * .25, W], [L * .25, y1], 'H']);
+    return { panels: P, ...C, problems: H < 14 ? ['Box height must be 14 mm or more for the side walls to roll.'] : [], volume: L * W * H / 1e6, stand: 'base' };
+  }
+
+  function wedge(o) {
+    const { A, B, W } = o, P = [], C = blank(), c = Math.hypot(A, B), g = clamp(Math.min(A, B) * .13, 10, 16);
+    P.push({ id: 'base', name: 'Bottom', poly: rect(0, 0, W, B) });
+    P.push({ id: 'back', name: 'Back', poly: rect(0, B, W, B + A), parent: 'base', hinge: [[0, B], [W, B]], fold: quarter(0, .4), face: 1 });
+    const n = [-B / c, -A / c];
+    for (const [x, q, nm] of [[0, -1, 'Right side'], [W, 1, 'Left side']]) {
+      const p = [x, 0], r = [x, B], s = [x + q * A, B], id = 't' + q, m = (u, v, k) => [u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k], out = (v, d) => [v[0] - q * n[0] * d, v[1] + n[1] * d];
+      P.push({ id, name: nm, poly: [p, r, s], parent: 'base', hinge: [p, r], fold: quarter(.05, .45), face: 1 });
+      const a = m(r, s, .04), b = m(r, s, .8); P.push({ id: id + 'a', name: '', poly: [a, b, [b[0] - q * g * .6, B + g], [a[0] + q * g * .4, B + g]], parent: id, hinge: [a, b], fold: quarter(.1, .5), glue: 1, layer: 1 });
+      const e = m(p, s, .1), f = m(p, s, .86), e2 = m(p, s, .16), f2 = m(p, s, .78); P.push({ id: id + 'b', name: '', poly: [e, f, out(f2, g), out(e2, g)], parent: id, hinge: [e, f], fold: quarter(.3, .6), glue: 1, layer: 1 });
+      C.mates.push([id, s, 'back', [x, B + A]], ['front', [x, -c], 'back', [x, B + A]]);
+    }
+    const front = { id: 'front', name: 'Front', poly: rect(0, -c, W, 0), parent: 'base', hinge: [[0, 0], [W, 0]], fold: t => (Q - Math.atan2(A, B)) * stage(t, .6, 1), face: 1 }; P.push(front);
+    P.push({ id: 'lap', name: 'Glue flap', small: 1, poly: [[W - 1, -c], [1, -c], [5, -c - g], [W - 5, -c - g]], parent: 'front', hinge: [[W - 1, -c], [1, -c]], fold: t => (Q - Math.atan2(B, A)) * stage(t, .62, .98), glue: 1, layer: 1 });
+    if (o.window) front.holes = [win(0, -c * .92, W, -c * .08)];
+    C.dims.push([[0, B * .3], [W, B * .3], 'Width'], [[W * .2, 0], [W * .2, B], 'Base'], [[W * .2, B], [W * .2, B + A], 'Height'], [[W * .2, -c], [W * .2, 0], 'Face ' + c.toFixed(1)]);
+    return { panels: P, ...C, problems: [], volume: A * B * W / 2e6, stand: 'base' };
+  }
+
+  function scoop(o) {
+    const { L, W, H } = o, a = (o.flare || 0) * D, S = H / Math.cos(a), P = [], C = blank(), l0 = L - 2 * H * Math.tan(a), w0 = W - 2 * H * Math.tan(a), l = Math.max(24, l0), w = Math.max(14, w0);
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, l, w) });
+    const d = trayWalls(P, C, 'base', 0, 0, l, w, S, a, 'w', [], t => stage(t, 0, .85), t => stage(t, .1, .85), { F: 'Front', K: 'Back', L: 'Right side', R: 'Left side' }, 20, o.t);
+    const curve = (p, q, h) => Array.from({ length: 25 }, (_, i) => { const u = i / 24; return [p[0] + (q[0] - p[0]) * u, p[1] + 4 * u * (1 - u) * h]; }), F = P.find(p => p.id === 'wF'), K = P.find(p => p.id === 'wK'), dip = H * .24, up = H * .26;
+    F.poly = [d.F[0], d.F[1], ...curve(d.F[2], d.F[3], dip)]; K.poly = [d.K[0], d.K[1], ...curve(d.K[2], d.K[3], up)];
+    C.dims.push([[l * .25, -S * .4], [l * .25 + .001, 0], 'Wall ' + S.toFixed(1)], [[0, w * .5], [l, w * .5], 'Base ' + l.toFixed(1)]); C.dims.shift();
+    return { panels: P, ...C, problems: l0 < 24 || w0 < 14 ? ['The lean leaves no usable base. Reduce the lean or the height.'] : [], volume: frustum(l, w, L, W, H), stand: 'base' };
+  }
+
+  function carrier(o) {
+    const { L, W, H, cup } = o, P = [], C = blank(), xs = tube(P, C, L, H, W, clamp(H * .5, 12, 20), ['Top', 'Side', 'Bottom', 'Other side'], .05, 1), n = +o.cups, nx = n === 1 ? 1 : 2, ny = n === 4 ? 2 : 1, cw = L / nx, ch = W / ny, r = cup / 2;
+    P[0].holes = []; const small = []; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { P[0].holes.push(circle((i + .5) * cw, (j + .5) * ch, r)); }
+    C.dims.push([[0, 5], [L, 5], 'L'], [[L, W * .6], [xs[2], W * .6], 'H'], [[4, 0], [4, W], 'W'], [[cw / 2 - r, ch / 2], [cw / 2 + r, ch / 2], 'Hole']);
+    return { panels: P, ...C, problems: cup > Math.min(cw, ch) - 8 ? ['The cup holes are too close to the edge. Make the carrier larger or the hole smaller.'] : H < 20 ? ['Carrier height must be 20 mm or more to hold a cup.'] : [], volume: 0, stand: 'lie', noVolume: 1 };
+  }
+
+  /* flat printed pieces */
+  function card(o) {
+    const { L, H } = o, r = o.round ? Math.min(L, H) / 2 : clamp(Math.min(L, H) * .06, 1, 6), rr = o.round && Math.abs(L - H) < .5 ? { poly: circle(L / 2, H / 2, L / 2).poly, segs: ring([L / 2, H / 2], L / 2) } : roundRect(0, 0, L, H, r), p = { id: 'front', name: '', poly: rr.poly, face: 1 }, cuts = rr.segs.slice();
+    if (o.hole) { const c = [L / 2, H - Math.max(7, H * .1)]; p.holes = [circle(c[0], c[1], 2.5)]; cuts.push(...ring(c, 2.5)); }
+    return { panels: [p], polys: [rr.poly], cutsRaw: cuts, creasesRaw: [], guides: [], faces: [{ id: 'front', name: 'Front', c: [L / 2, H / 2], rot: 0, w: L, h: H }], mates: [], problems: [], volume: 0, noVolume: 1, stand: 'up', flatOnly: 1, dims: [[[0, H * .16], [L, H * .16], 'Width'], [[L * .1, 0], [L * .1, H], 'Height']] };
+  }
+
+  const grid = (nx, ny, f) => { const g = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) g.push(f(i / nx, j / ny)); return { pts: g, nx, ny }; };
+  const line = (a, b) => ({ a, b }), loop = p => p.map((a, i) => line(a, p[(i + 1) % p.length]));
+
+  /* pouches: front, bottom gusset and back in one strip, sealed at the sides */
+  function pouch(o) {
+    const { W, H } = o, G = o.gusset ? o.G : 0, w = W / 2, g = G / 2, out = rect(-w, -g - H, w, g + H), plump = G ? 0 : Math.min(W, H) * (o.soft || .11);
+    const map = (x, y, t) => {
+      const k = stage(t, 0, .75), fill = stage(t, .6, 1), u = Math.abs(x) / w, f = y >= 0 ? 1 : -1, s = Math.max(0, Math.abs(y) - g), v = s / H, A = 90 * D * k, T = 90 * D * (1 - k);
+      let Y, Z; if (Math.abs(y) < g) { const e = g * (1 - fill * u ** 3); Z = y / g * e; Y = fill * g * .22 * (1 - (y / g) ** 2) * (1 - u * u); } else { const b0 = g * (1 - k * v) * (1 - fill * u ** 3 * (1 - v * .0)); Y = s * Math.sin(A); Z = f * ((G ? (g * (1 - fill * u ** 3)) * (1 - k * v ** 1.2) : 0) + s * Math.cos(A) + plump * fill * (1 - u ** 2.4) * Math.sin(Q * Math.min(1, v * .92 + .02)) ** .8 + .25 * k); if (u > .9995 && k === 1) Z = 0; }
+      return [x * (1 - .04 * fill * (1 - Math.min(1, v))), Y * Math.cos(T) + Z * Math.sin(T), Z * Math.cos(T) - Y * Math.sin(T)];
+    };
+    const ys = [...new Set([...Array.from({ length: 23 }, (_, i) => -g - H + H * i / 22), ...(G ? Array.from({ length: 11 }, (_, i) => -g + G * i / 10) : []), ...Array.from({ length: 23 }, (_, i) => g + H * i / 22)].map(v => +v.toFixed(5)))];
+    const folds = G ? [line([-w, g], [w, g]), line([-w, -g], [w, -g]), line([-w, 0], [w, 0])] : [line([-w, 0], [w, 0])], seal = 7, gu = [line([-w + seal, -g - H], [-w + seal, g + H]), line([w - seal, -g - H], [w - seal, g + H])];
+    if (o.zip) for (const f of [1, -1]) gu.push(line([-w, f * (g + H - 32)], [w, f * (g + H - 32)]), line([-w, f * (g + H - 36)], [w, f * (g + H - 36)])); if (o.valve) gu.push(...ring([0, g + H * .8], 9));
+    let gap = 0; for (let i = 0; i <= 10; i++) for (const s of [1, -1]) gap = Math.max(gap, dist(map(s * w, g + H * i / 10, 1), map(s * w, -g - H * i / 10, 1)));
+    return { panels: [], polys: [out], cutsRaw: loop(out), creasesRaw: folds, guides: gu, surf: { ...grid(30, ys.length - 1, (a, b) => [-w + W * a, ys[Math.round(b * (ys.length - 1))]]), map }, seam: gap, faces: [{ id: 'front', name: 'Front', c: [0, g + H * .48], rot: 0, w: W, h: H }, { id: 'back', name: 'Back', c: [0, -g - H * .48], rot: 180, w: W, h: H }], mates: [], problems: G > H ? ['The bottom gusset cannot be deeper than the pouch height.'] : [], volume: 0, noVolume: 1, stand: 'up',
+      dims: [[[-w, g + H * .12], [w, g + H * .12], 'W'], [[-w * .8, g], [-w * .8, g + H], 'H']].concat(G ? [[[w * .7, -g], [w * .7, g], 'Gusset']] : []), labels: [[0, g + H * .9, 'Front'], [0, -g - H * .9, 'Back']] };
+  }
+
+  /* round formed shapes: the flat circle is measured along the surface */
+  function lathe(o) {
+    const { kind } = o, R = o.top / 2, H = o.H, p = [[0, 0]], add = (r, z) => p.push([r, z]), S = (a, b, n, f) => { for (let i = 1; i <= n; i++) f(a + (b - a) * i / n); };
+    if (kind === 'plate') { const b = R * .7; S(0, b, 10, r => add(r, 0)); S(0, 1, 14, u => add(b + R * .17 * u, (H - 1) * (u * u * (3 - 2 * u)))); S(0, 1, 5, u => add(R * .87 + R * .13 * u, H - 1 + u)); }
+    else if (kind === 'lid') { S(0, R * .84, 10, r => add(r, 0)); S(0, 1, 5, u => add(R * .84 + 2 * u, 2.5 * Math.sin(u * Q / 2))); S(0, 1, 6, u => add(R * .84 + 2 + (R * .16 - 3) * u, 2.5)); S(0, 1, 6, u => add(R - 1 + Math.sin(u * Q / 2), 2.5 - H * u)); }
+    else { const b = R * .56, w = R * .95; S(0, b, 8, r => add(r, 0)); S(0, 1, 22, u => { const a = u * Q / 2; add(b + (w - b) * Math.sin(a) ** .9, H * (1 - Math.cos(a)) ** .85); }); S(0, 1, 5, u => add(w + (R - w) * u, H + 1 * Math.sin(u * Q))); }
+    const l = [0]; for (let i = 1; i < p.length; i++) l.push(l[i - 1] + dist(p[i], p[i - 1])); const T = l[l.length - 1], N = 96;
+    const at = q => { let i = 1; while (i < l.length - 1 && l[i] < q) i++; const u = clamp((q - l[i - 1]) / (l[i] - l[i - 1] || 1), 0, 1); return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * u, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * u]; };
+    const map = (x, y, t) => { const q = Math.hypot(x, y); if (q < 1e-9) return [0, 0, 0]; const [r, z] = at(q), k = stage(t, 0, 1), m = (q + (r - q) * k) / q; return [x * m, y * m, z * k]; };
+    const flat = kind === 'plate' ? R * .7 : kind === 'lid' ? R * .84 : R * .56; let vol = 0; for (let i = 1; i < p.length; i++) { const dz = p[i][1] - p[i - 1][1]; if (dz > 0) vol += Q * ((p[i][0] + p[i - 1][0]) / 2) ** 2 * dz; }
+    return { panels: [], polys: [Array.from({ length: 120 }, (_, i) => [T * Math.cos(i * 3 * D), T * Math.sin(i * 3 * D)])], cutsRaw: ring([0, 0], T), creasesRaw: [], guides: ring([0, 0], flat), surf: { ...grid(N, l.length - 1, (a, b) => { const q = l[Math.round(b * (l.length - 1))], f = -a * 2 * Q; return [q * Math.cos(f), q * Math.sin(f)]; }), map }, faces: [{ id: 'front', name: kind === 'lid' ? 'Top' : 'Centre', c: [0, 0], rot: 0, w: flat * 1.5, h: flat * 1.5 }], mates: [], problems: [], volume: vol / 1e6, noVolume: kind !== 'bowl', stand: 'lie', formed: 1, dims: [[[-T, 0], [T, 0], 'Print circle ' + (2 * T).toFixed(1)]] };
+  }
+
+  /* moulded meal trays and clamshells: a height field with rounded wells */
+  const WELLS = { 1: [[0, 0, 1, 1]], 3: [[0, 0, 1, .56], [0, .56, .5, 1], [.5, .56, 1, 1]], 4: [[0, 0, .6, .56], [.6, 0, 1, .56], [0, .56, .5, 1], [.5, .56, 1, 1]], 5: [[0, 0, .62, .58], [.62, 0, 1, .29], [.62, .29, 1, .58], [0, .58, .5, 1], [.5, .58, 1, 1]], 8: [[0, 0, .5, .5], [.5, 0, 1, .5], [0, .5, .333, .75], [.333, .5, .667, .75], [.667, .5, 1, .75], [0, .75, .333, 1], [.333, .75, .667, 1], [.667, .75, 1, 1]] };
+  const well = (x, y, L, W, H, n) => { const e = 9, l = L - 2 * e, w = W - 2 * e, gap = 5; let z = 0; for (const [a, b, c, d] of WELLS[n]) { const cx = -l / 2 + l * (a + c) / 2, cy = -w / 2 + w * (b + d) / 2, hx = l * (c - a) / 2 - (n > 1 ? gap / 2 : 0), hy = w * (d - b) / 2 - (n > 1 ? gap / 2 : 0), r = Math.min(hx, hy, 24) * .75, qx = Math.abs(x - cx) - hx + r, qy = Math.abs(y - cy) - hy + r, sd = r - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0); if (sd > 0) { const u = Math.min(1, sd / (H * .38 + 3)); z = Math.max(z, u * u * (3 - 2 * u)); } } return z; };
+  const soften = (a, hw, hh, r) => { let [x, y] = a; const cx = hw - r, cy = hh - r, ax = Math.abs(x) - cx, ay = Math.abs(y) - cy; if (ax > 0 && ay > 0) { const m = Math.max(ax, ay), k = m / Math.hypot(ax, ay); x = Math.sign(x) * (cx + ax * k); y = Math.sign(y) * (cy + ay * k); } return [x, y]; };
+  function mealtray(o) {
+    const { L, W, H } = o, n = +o.comp, r = 18, rr = roundRect(-L / 2, -W / 2, L / 2, W / 2, r), map = (x, y, t) => [x, y, -H * well(x, y, L, W, H, n) * stage(t, 0, 1)], e = 9;
+    const faces = WELLS[n].map(([a, b, c, d], i) => ({ id: i ? 'c' + i : 'front', name: n > 1 ? 'Section ' + (i + 1) : 'Centre', c: [-L / 2 + e + (L - 2 * e) * (a + c) / 2, -W / 2 + e + (W - 2 * e) * (b + d) / 2], rot: 0, w: (L - 2 * e) * (c - a) * .7, h: (W - 2 * e) * (d - b) * .7 }));
+    let v = 0; const N = 60; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) v += well(-L / 2 + L * (i + .5) / N, -W / 2 + W * (j + .5) / N, L, W, H, n); 
+    return { panels: [], polys: [rr.poly], cutsRaw: rr.segs, creasesRaw: [], guides: faces.flatMap(f => loop(rect(f.c[0] - f.w / 2, f.c[1] - f.h / 2, f.c[0] + f.w / 2, f.c[1] + f.h / 2))), surf: { ...grid(120, 100, (a, b) => soften([-L / 2 + L * a, -W / 2 + W * b], L / 2, W / 2, r)), map }, faces, mates: [], problems: [], volume: v / N / N * L * W * H / 1e6, stand: 'lie', formed: 1, dims: [[[-L / 2, 0], [L / 2, 0], 'L'], [[0, -W / 2], [0, W / 2], 'W']] };
+  }
+  function mclam(o) {
+    const { L, W, H } = o, r = 18, h = H / 2, outl = roundRect(-L / 2, -W, L / 2, W, r), map = (x, y, t) => { const z = h * well(x, Math.abs(y) - W / 2, L, W, h, 1) * stage(t, 0, .4); if (y <= 0) return [x, y, z]; const a = Q * stage(t, .3, 1), c = Math.cos(a), s = Math.sin(a); return [x, y * c + z * s, -y * s + z * c]; };
+    return { panels: [], polys: [outl.poly], cutsRaw: outl.segs, creasesRaw: [line([-L / 2, 0], [L / 2, 0])], guides: [], surf: { ...grid(72, 120, (a, b) => soften([-L / 2 + L * a, -W + 2 * W * b], L / 2, W, r)), map }, faces: [{ id: 'front', name: 'Lid', c: [0, -W / 2], rot: 0, w: L * .72, h: W * .72 }], mates: [], problems: [], volume: L * W * H * .72 / 1e6, stand: 'lie', formed: 1, dims: [[[-L / 2, -W * .1], [L / 2, -W * .1], 'L'], [[-L * .42, -W], [-L * .42, 0], 'W']], labels: [[0, -W * .88, 'Lid, outside'], [0, W * .5, 'Base, outside']] };
+  }
+  function tape(o) {
+    const R = o.D / 2, c = Q * R, w = o.W / 2, out = rect(-c, -w, c, w), map = (x, y, t) => { const k = stage(t, 0, 1); if (k < 1e-4) return [x, y, 0]; const q = R / k; return [q * Math.sin(x / q), y, q * (Math.cos(x / q) - 1) - (Math.abs(x) > c - 1e-6 && x > 0 ? .2 : 0)]; };
+    return { panels: [], polys: [out], cutsRaw: loop(out), creasesRaw: [], guides: [], surf: { ...grid(120, 2, (a, b) => [-c + 2 * c * a, -w + o.W * b]), map }, seam: 0, faces: [-1, 0, 1].map((i, j) => ({ id: j === 1 ? 'front' : 'p' + j, name: ['Left', 'Front', 'Right'][j], c: [i * c / 2, 0], rot: 0, w: c * .45, h: o.W })), mates: [], problems: [], volume: 0, noVolume: 1, flatOnly: 1, stand: 'up', dims: [[[-c, -w * .7], [c, -w * .7], 'One turn'], [[-c * .97, -w], [-c * .97, w], 'W']] };
+  }
+
+  Object.assign(PK.BOARD, { pulp: { name: 'Natural bagasse', color: '#cdb088', inside: '#cdb088' }, pulpw: { name: 'White bagasse', color: '#f6f4ec', inside: '#f1eee4' }, clear: { name: 'Matte white film', color: '#f7f7f6', inside: '#d9dbdd' }, flute: { name: 'Brown corrugated', color: '#bd935f', inside: '#b98f5c' }, whitef: { name: 'White corrugated', color: '#f8f7f3', inside: '#bd935f' }, rigid: { name: 'White rigid board', color: '#fbfaf7', inside: '#efece4' } });
+  Object.assign(PK.STOCK, { thin: [[40, .05], [50, .06], [70, .08], [90, .11]], film: [[90, .1], [120, .13], [150, .16]], tag: [[90, .1], [200, .26], [300, .4]], pulp: [[350, .6], [450, .8]], corr: [[350, 1.5], [450, 3], [650, 4]], rigid: [[1000, 1.5], [1300, 2]] });
+  const rim = [['L', 'Length at rim', 60, 350], ['W', 'Width at rim', 45, 300], ['H', 'Height', 15, 180]], K = ['kraft', 'white', 'wk'], M = ['pulpw', 'pulp'];
+  PK.PRODUCTS.push(
+    { id: 'square', name: 'Paper container', group: 'Bowls and containers', make: webbox, stock: 'board', gsm: 350, board: 'kraft', fields: rim, def: { L: 150, W: 150, H: 55, flare: 8 }, opts: ['flare'], shop: 'square-kraft-containers' },
+    { id: 'lunch', name: 'Lunch box', group: 'Food boxes', make: webbox, stock: 'board', gsm: 250, board: 'kraft', fields: rim, def: { L: 180, W: 120, H: 50, flare: 6, flaps: true }, opts: ['flare'], show: .8, shop: 'lunch-box' },
+    { id: 'noodle', name: 'Noodle box', group: 'Food boxes', make: webbox, stock: 'board', gsm: 300, board: 'white', fields: rim, def: { L: 95, W: 82, H: 92, flare: 7, flaps: true }, opts: ['flare'], show: .8, shop: 'noodle-wok-boxes' },
+    { id: 'pizza', name: 'Pizza box', group: 'Food boxes', make: mailer, stock: 'corr', gsm: 350, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 120, 500], ['W', 'Width', 120, 500], ['H', 'Height', 25, 80]], def: { L: 254, W: 254, H: 38 }, opts: ['window'], show: .87, shop: 'pizza-box' },
+    { id: 'wedge', name: 'Sandwich wedge', group: 'Food boxes', make: wedge, stock: 'board', gsm: 300, board: 'kraft', fields: [['A', 'Back height', 80, 200], ['B', 'Base depth', 80, 200], ['W', 'Width', 40, 120]], def: { A: 125, B: 125, W: 80, window: true }, opts: ['window'], shop: 'sandwich-wedge-boxes' },
+    { id: 'fries', name: 'Fries box', group: 'Food boxes', make: scoop, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Width at rim', 60, 180], ['W', 'Depth at rim', 35, 100], ['H', 'Height', 50, 170]], def: { L: 105, W: 52, H: 105, flare: 6 }, opts: ['flare'], shop: 'french-fries-box' },
+    { id: 'carrier', name: 'Cup carrier', group: 'Cups', make: carrier, stock: 'board', gsm: 400, board: 'kraft', fields: [['L', 'Length', 90, 300], ['W', 'Width', 80, 260], ['H', 'Height', 20, 120], ['cup', 'Cup hole', 45, 100]], def: { L: 210, W: 105, H: 55, cup: 74, cups: '2' }, opts: ['cups'], shop: 'cup-holder' },
+    { id: 'lid', name: 'Paper lid', group: 'Cups', make: o => lathe({ ...o, kind: 'lid' }), stock: 'cup', gsm: 300, board: 'white', boards: ['white', 'kraft', 'pulpw'], fields: [['top', 'Diameter', 60, 200], ['H', 'Rim depth', 5, 25]], def: { top: 110, H: 10 }, opts: [], cone: 1, shop: 'paper-cup-lids' },
+    { id: 'pouch', name: 'Food pouch', group: 'Bags', make: pouch, stock: 'thin', gsm: 50, board: 'white', boards: ['white', 'kraft'], fields: [['W', 'Width', 50, 1000], ['H', 'Height', 60, 1300]], def: { W: 135, H: 235 }, opts: [], cone: 1, shop: 'heat-sealable-bags' },
+    { id: 'coffee', name: 'Stand-up pouch', group: 'Bags', make: pouch, stock: 'film', gsm: 120, board: 'clear', boards: ['clear', 'kraft'], fields: [['W', 'Width', 70, 350], ['H', 'Height', 100, 450], ['G', 'Bottom gusset', 30, 160]], def: { W: 160, H: 230, G: 90, gusset: true, zip: true, valve: true }, opts: ['zip', 'valve'], cone: 1 },
+    { id: 'gift', name: 'Magnetic gift box', group: 'Retail and gift', make: o => PK.parts.lidbox({ ...o, mag: true }), stock: 'rigid', gsm: 1000, board: 'rigid', boards: ['rigid', 'kraft'], fields: [['L', 'Length', 80, 450], ['W', 'Width', 80, 400], ['H', 'Height', 30, 180]], def: { L: 254, W: 254, H: 102 }, opts: [], show: .85, shop: 'magnetic-boxes' },
+    { id: 'tag', name: 'Gift tag', group: 'Labels and stickers', make: card, stock: 'tag', gsm: 300, board: 'kraft', boards: ['kraft', 'white'], fields: [['L', 'Width', 20, 200], ['H', 'Height', 20, 250]], def: { L: 45, H: 70, hole: true }, opts: ['hole', 'round'], cone: 1 },
+    { id: 'label', name: 'Sticker and label', group: 'Labels and stickers', make: card, stock: 'tag', gsm: 90, board: 'white', boards: ['white', 'kraft'], fields: [['L', 'Width', 15, 300], ['H', 'Height', 15, 300]], def: { L: 50, H: 50, round: true }, opts: ['round'], cone: 1, shop: 'pre-printed-stickers' },
+    { id: 'wrap', name: 'Wrapping paper', group: 'Labels and stickers', make: card, stock: 'thin', gsm: 40, board: 'white', boards: ['white', 'kraft'], fields: [['L', 'Width', 100, 1000], ['H', 'Height', 100, 1000]], def: { L: 254, H: 254 }, opts: [], cone: 1, shop: 'wrapping-paper' },
+    { id: 'tape', name: 'Packing tape', group: 'Shipping', make: tape, stock: 'thin', gsm: 50, board: 'kraft', boards: ['kraft', 'white'], fields: [['W', 'Tape width', 24, 100], ['D', 'Roll diameter', 60, 160]], def: { W: 48, D: 110 }, opts: [], cone: 1, shop: 'packing-tapes' },
+    { id: 'mailer', name: 'Mailer box', group: 'Shipping', make: mailer, stock: 'corr', gsm: 450, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 90, 500], ['W', 'Width', 90, 450], ['H', 'Height', 25, 200]], def: { L: 102, W: 102, H: 38 }, opts: [], show: .87, shop: 'shipping-boxes' },
+    { id: 'plate', name: 'Bagasse plate', group: 'Bagasse', make: o => lathe({ ...o, kind: 'plate' }), stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['top', 'Diameter', 100, 350], ['H', 'Depth', 8, 45]], def: { top: 229, H: 22 }, opts: [], cone: 1, shop: 'plates' },
+    { id: 'round', name: 'Bagasse bowl', group: 'Bagasse', make: o => lathe({ ...o, kind: 'bowl' }), stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['top', 'Diameter', 50, 260], ['H', 'Height', 18, 120]], def: { top: 159, H: 70 }, opts: [], cone: 1, shop: 'bowls' },
+    { id: 'meal', name: 'Meal tray', group: 'Bagasse', make: mealtray, stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['L', 'Length', 120, 400], ['W', 'Width', 100, 350], ['H', 'Depth', 15, 70]], def: { L: 292, W: 241, H: 38, comp: '5' }, opts: ['comp'], cone: 1, shop: 'bagasse-meal-tray' },
+    { id: 'clam', name: 'Bagasse clamshell', group: 'Bagasse', make: mclam, stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['L', 'Length', 100, 300], ['W', 'Width', 100, 300], ['H', 'Closed height', 40, 120]], def: { L: 230, W: 230, H: 82 }, opts: [], cone: 1, show: .78, shop: 'clam-retired' }
+  );
+  const SHOP = { bag: 'paper-bags', cup: 'paper-cups', bowl: 'round-containers', burger: 'burger-boxes', tray: 'boat-tray', lidbox: 'bakery-packaging' };
+  PK.PRODUCTS.forEach(p => { p.shop = p.shop || SHOP[p.id]; p.boards = p.boards || K; p.sizes = p.sizes || []; if (p.id === 'bowl') p.group = 'Bowls and containers'; if (p.id === 'burger') p.show = .8; if (p.id === 'lidbox') p.show = .87; });
+  delete PK.PRODUCTS.find(p => p.id === 'clam').shop;
+  root.PK = PK;
+})(typeof window === 'undefined' ? globalThis : window);

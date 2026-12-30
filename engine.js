@@ -61,7 +61,7 @@
 
   function bag(o) {
     const { L, W, H } = o, P = [], C = { mates: [], extra: [], creases: [], dims: [] };
-    const over = clamp((L - W) / 2 - 2, 4, 20), B = W / 2 + over, hem = o.hem ? clamp(H * .14, 25, 45) : 0, g = clamp(L * .08, 12, 20);
+    const over = Math.min(o.over || 20, Math.max(4, (L - W) / 2 - 2)), B = W / 2 + over, hem = o.hem ? Math.min(o.hemD || clamp(H * .14, 25, 45), H * .45) : 0, g = o.glue || clamp(L * .08, 12, 20); C.auto = { glue: g, hemD: hem || clamp(H * .14, 25, 45), over };
     const xs = tube(P, C, L, W, H, g, ['Front', 'Right gusset', 'Back', 'Left gusset'], .12, .58);
     /* bottom: exact rigid-fold path. The long flaps splay out while the gussets come in, then close over them,
        so the corner triangles stay joined to the gusset flaps at every moment. */
@@ -98,7 +98,7 @@
       if (hs === 'rope') for (const s of [-1, 1]) { put(n, circle(cx + s * span / 2, y, 2.5)); if (hem > H - y + 4) put(n + 'H', circle(cx + s * span / 2, 2 * H - y, 2.5)); }
       if (hs === 'die') { const w = Math.min(90, L * .5) / 2, h = 12; put(n, roundRect(cx - w, y - 2 * h, cx + w, y, h)); if (hem > H - y + 2 * h + 4) put(n + 'H', roundRect(cx - w, 2 * H - y, cx + w, 2 * H - y + 2 * h, h)); }
     }
-    if (hs === 'rope' || hs === 'twist') handle = { span, y: hs === 'rope' ? y : H - 30, rise: clamp(L * .42, 70, 130), kind: hs, cx: { front: L / 2, back: xs[2] + L / 2 }, H };
+    if (hs === 'rope' || hs === 'twist' || hs === 'flat') handle = { span, y: hs === 'rope' ? y : H - 30, rise: clamp(L * .42, 70, 130), kind: hs, cx: { front: L / 2, back: xs[2] + L / 2 }, H };
     C.dims.push([[0, H * .52], [L, H * .52], 'L'], [[xs[1], H * .43], [xs[2], H * .43], 'W'], [[L * .14, 0], [L * .14, H], 'H'], [[xs[2] + L * .3, -B], [xs[2] + L * .3, 0], 'Base ' + B.toFixed(1)]);
     const problems = [];
     if (L < W + 12) problems.push('Bag length must be at least 12 mm more than the gusset, or the base flaps collide. Use L ' + Math.ceil(W + 12) + ' mm or more.');
@@ -107,7 +107,7 @@
   }
 
   function sleeve(o) {
-    const { L, W, H } = o, P = [], C = { mates: [], extra: [], creases: [], dims: [] }, g = clamp(H * .7, 10, 18);
+    const { L, W, H } = o, P = [], C = { mates: [], extra: [], creases: [], dims: [] }, g = Math.min(o.glue || clamp(H * .7, 10, 18), H - 1); C.auto = { glue: g };
     const xs = tube(P, C, L, H, W, g, ['Top', 'Side', 'Bottom', 'Other side'], .05, 1);
     if (o.window) P[0].holes = [win(0, 0, L, W)];
     C.dims.push([[0, W * .3], [L, W * .3], 'L'], [[L, W * .6], [xs[2], W * .6], 'H'], [[L * .15, 0], [L * .15, W], 'W']);
@@ -116,9 +116,9 @@
   const win = (x0, y0, x1, y1) => { const m = Math.max(12, Math.min(x1 - x0, y1 - y0) * .18); return roundRect(x0 + m, y0 + m, x1 - m, y1 - m, 8); };
 
   function carton(o) {
-    const { L, W, H, t: th } = o, P = [], C = { mates: [], extra: [], creases: [], dims: [] }, g = clamp(W * .4, 10, 16);
+    const { L, W, H, t: th } = o, P = [], C = { mates: [], extra: [], creases: [], dims: [] }, g = Math.min(o.glue || clamp(W * .4, 10, 16), W - 1);
     const xs = tube(P, C, L, W, H, g, ['Front', 'Right side', 'Back', 'Left side'], 0, .5), c = Math.max(.5, th * .8);
-    const tuck = clamp(W * .35, 12, 22), d = Math.min(W * .7, L / 2 - 2);
+    const tuck = o.tuckD || clamp(W * .35, 12, 22), d = Math.min(W * .7, L / 2 - 2); C.auto = { glue: g, tuckD: tuck };
     const flap = (n, a, b, y, s) => P.push({ id: n + (s > 0 ? 'T' : 'B'), name: 'Dust flap', small: 1, poly: [[a + c, y], [b - c, y], [b - c - 3, y + s * d * .45], [b - c - W * .14, y + s * d], [a + c + W * .14, y + s * d], [a + c + 3, y + s * d * .45]], parent: n, hinge: [[a + c, y], [b - c, y]], fold: quarter(.5, .72), layer: 2 });
     flap('side1', xs[1], xs[2], H, 1); flap('side1', xs[1], xs[2], 0, -1); flap('side2', xs[3], xs[4], H, 1); flap('side2', xs[3], xs[4], 0, -1);
     const lid = (n, a, b, y, s, id, nm) => {
@@ -194,10 +194,13 @@
     const { L, W, H, t: th } = o, P = [], C = { mates: [], extra: [], creases: [], dims: [] }, c = Math.max(.5, th * .8);
     P.push({ id: 'base', name: 'Base', poly: rect(0, 0, L, W) });
     trayWalls(P, C, 'base', 0, 0, L, W, H, 0, 'w', [], t => stage(t, 0, .5), t => stage(t, .05, .5), { F: 'Front', K: 'Back', L: 'Right side', R: 'Left side' }, 40, th);
-    const y1 = W + H, y2 = y1 + W, k = clamp(H * .7, 12, 40), s = clamp(H * .6, 10, 35), up = t => 90 * D * stage(t, .7, .95);
+    const y1 = W + H, y2 = y1 + W, k = Math.min(o.tuckD || clamp(H * .7, 12, 40), H - 1), s = clamp(H * .6, 10, 35), up = t => 90 * D * stage(t, .7, o.mag ? 1 : .95); if (!o.mag) C.auto = { tuckD: k };
     P.push({ id: 'lid', name: 'Lid', poly: rect(0, y1, L, y2), parent: 'wK', hinge: [[0, y1], [L, y1]], fold: up, face: 1 });
-    P.push({ id: 'tuck', name: 'Front tuck', poly: [[c, y2], [L - c, y2], [L - c, y2 + k * .5], [L - 8 - c, y2 + k], [8 + c, y2 + k], [c, y2 + k * .5]], parent: 'lid', hinge: [[c, y2], [L - c, y2]], fold: quarter(.5, .7), layer: 2 });
-    for (const [id, x, q] of [['lf', 0, -1], ['rf', L, 1]]) P.push({ id, name: 'Lid flap', small: 1, poly: [[x, y1 + 3], [x, y2 - 3], [x + q * s, y2 - 3 - s * .3], [x + q * s, y1 + 3 + s * .3]], parent: 'lid', hinge: [[x, y1 + 3], [x, y2 - 3]], fold: quarter(.5, .7), layer: 2 });
+    if (o.mag) {
+      const h = H * .92; P.push({ id: 'flap', name: 'Magnet flap', poly: rect(0, y2, L, y2 + h), parent: 'lid', hinge: [[0, y2], [L, y2]], fold: quarter(.72, 1), layer: -3, face: 1 });
+      C.guides = [L * .2, L * .8].flatMap(x => [y2 + h - 14, -H * .92 + 14].flatMap(y => [{ c: [x, y], r: 6, a0: 0, a1: Math.PI }, { c: [x, y], r: 6, a0: Math.PI, a1: 2 * Math.PI }]));
+    } else P.push({ id: 'tuck', name: 'Front tuck', poly: [[c, y2], [L - c, y2], [L - c, y2 + k * .5], [L - 8 - c, y2 + k], [8 + c, y2 + k], [c, y2 + k * .5]], parent: 'lid', hinge: [[c, y2], [L - c, y2]], fold: quarter(.5, .7), layer: 2 });
+    if (!o.mag) for (const [id, x, q] of [['lf', 0, -1], ['rf', L, 1]]) P.push({ id, name: 'Lid flap', small: 1, poly: [[x, y1 + 3], [x, y2 - 3], [x + q * s, y2 - 3 - s * .3], [x + q * s, y1 + 3 + s * .3]], parent: 'lid', hinge: [[x, y1 + 3], [x, y2 - 3]], fold: quarter(.5, .7), layer: 2 });
     C.mates.push(['lid', [0, y2], 'wF', [0, -H]], ['lid', [L, y2], 'wF', [L, -H]]);
     if (o.window) P.find(p => p.id === 'lid').holes = [win(0, y1, L, y2)];
     C.dims.push([[0, W * .4], [L, W * .4], 'L'], [[L * .15, 0], [L * .15, W], 'W'], [[L * .25, W], [L * .25, y1], 'H']);
@@ -207,7 +210,7 @@
   /* cones: cup, bowl, cup sleeve. Rolled isometrically, so print lands exactly where it is drawn. */
   function cone(o) {
     const kind = o.kind, R = o.top / 2, r = o.bottom / 2, H = o.H, dR = Math.max(R - r, .5), S = Math.hypot(H, dR), sin = dR / S;
-    const curl = kind === 'csleeve' ? 0 : kind === 'bowl' ? 10 : 8, hem = kind === 'csleeve' ? 0 : 8, lap = kind === 'csleeve' ? 12 : 7;
+    const curl = kind === 'csleeve' ? 0 : o.curlD || (kind === 'bowl' ? 10 : 8), hem = kind === 'csleeve' ? 0 : o.footD || 8, lap = o.lapD || (kind === 'csleeve' ? 12 : 7), auto = kind === 'csleeve' ? { lapD: lap } : { curlD: curl, footD: hem, lapD: lap };
     const r1 = R / sin, r0 = r / sin, ph = 2 * Math.PI * sin, a = -ph / 2, rt = r1 + curl, rb = r0 - hem, extra = q => Math.asin(Math.min(.9, lap / q));
     const pt = (q, f) => [q * Math.sin(f), q * Math.cos(f)], N = 120, poly = [];
     for (let i = 0; i <= N; i++) poly.push(pt(rt, a + (ph + extra(rt)) * i / N));
@@ -231,7 +234,7 @@
     if (o.top - o.bottom < 4) problems.push('The top must be at least 4 mm wider than the bottom, or the blank is no longer a cone.');
     if (rb < 5 || ph > 5.6) problems.push('This shape is too shallow for one wrapped wall. Raise the height or bring the two diameters closer.');
     const faces = [['Front', 0], ['Left', -ph / 4], ['Right', ph / 4]].map(([name, f]) => ({ id: name.toLowerCase(), name, c: pt((r0 + r1) / 2, f), rot: -f / D, w: ph * (r0 + r1) / 2 * .3, h: S * .7 }));
-    return { panels: [], polys, cutsRaw: cuts, creasesRaw: creases, guides, fan: { r0, r1, rt, rb, ph, a, extra, sin, S, curl, hem, R, r, H }, disc, faces, mates: [], problems, volume: V, stand: 'up',
+    return { auto, panels: [], polys, cutsRaw: cuts, creasesRaw: creases, guides, fan: { r0, r1, rt, rb, ph, a, extra, sin, S, curl, hem, R, r, H }, disc, faces, mates: [], problems, volume: V, stand: 'up',
       dims: [[pt(r1, -.0001), pt(r0, -.0001), 'Slant ' + S.toFixed(1)]], notes: ['Wrap angle ' + (ph / D).toFixed(2) + '°', 'Outer radius ' + rt.toFixed(2) + ' mm', 'Inner radius ' + rb.toFixed(2) + ' mm'].concat(disc ? ['Base disc Ø ' + (2 * disc.blank).toFixed(2) + ' mm'] : []) };
   }
   /* point on the rolling wall: q = flat radius, f = flat angle from the seam-free centre, t = fold */
@@ -245,6 +248,7 @@
     return [x, y * c + z * s, z * c - y * s];
   }
 
+  const parts = { D, clamp, stage, roundRect, circle, rect, trayWalls, win, tube, dist, lidbox };
   /* ---- products table ---- */
   const BOARD = {
     kraft: { name: 'Brown kraft', color: '#b98d5c', inside: '#b58a59' }, white: { name: 'White', color: '#fbfaf7', inside: '#f3f1eb' }, wk: { name: 'White outside, kraft inside', color: '#fbfaf7', inside: '#b58a59' }
@@ -282,9 +286,9 @@
     const o = { ...spec }, th = spec.t;
     /* convert the size the user gave to crease-to-crease */
     const add = spec.basis === 'inner' ? th : spec.basis === 'outer' ? -th : 0;
-    if (!prod.cone) for (const k of ['L', 'W', 'H']) o[k] += add; else { const e = spec.basis === 'inner' ? 2 * th : 0; o.top += e; o.bottom += e; }
+    if (!prod.cone) for (const k of ['L', 'W', 'H', 'A', 'B']) if (o[k]) o[k] += add; else if (o.bottom) { const e = spec.basis === 'inner' ? 2 * th : 0; o.top += e; o.bottom += e; }
     const m = prod.make(o); m.crease = o;
-    if (m.fan) { m.cuts = m.cutsRaw; m.folds = m.creasesRaw; }
+    if (m.cutsRaw) { m.cuts = m.cutsRaw; m.folds = m.creasesRaw; }
     else {
       const hs = m.panels.filter(p => p.hinge).map(p => p.hinge).concat(m.extra);
       m.cuts = []; const seen = new Set();
@@ -292,7 +296,7 @@
         p.poly.forEach((a, i) => { for (const s of subtract([a, p.poly[(i + 1) % p.poly.length]], hs)) { const k = [s.a, s.b].map(q => q.map(v => (v + 1e-9).toFixed(2)).join()).sort().join('|'); if (!seen.has(k)) { seen.add(k); m.cuts.push(s); } } });
         for (const h of p.holes || []) if (h.arc) m.cuts.push({ c: h.arc.c, r: h.arc.r, a0: 0, a1: Math.PI }, { c: h.arc.c, r: h.arc.r, a0: Math.PI, a1: 2 * Math.PI }); else m.cuts.push(...h.segs);
       }
-      m.folds = hs.concat(m.creases).map(([a, b]) => ({ a, b })); m.polys = m.panels.map(p => p.poly); m.guides = [];
+      m.folds = hs.concat(m.creases).map(([a, b]) => ({ a, b })); m.polys = m.panels.map(p => p.poly); m.guides = m.guides || [];
     }
     const K = 1000, up = p => { const q = p.map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) })); return Clip.Clipper.Orientation(q) ? q : q.reverse(); }, dn = p => p.map(q => [q.X / K, q.Y / K]);
     /* union, closed by 0.02 mm so rounding on slanted creases cannot leave hairline splits */
@@ -302,7 +306,7 @@
     m.outline = U.map(dn); m.sumArea = m.polys.reduce((s, p) => s + Math.abs(area(p)), 0); m.unionArea = m.outline.reduce((s, p) => s + area(p), 0);
     const off = d => { const f = new Clip.ClipperOffset(3, 250), O = new Clip.Paths(); f.AddPaths(U, 2, 4); f.Execute(O, d * K); return O.map(dn); };
     m.bleedLine = bleed ? off(bleed) : m.outline;
-    m.safe = m.polys.filter((p, i) => m.fan ? i === 0 : m.panels[i].face).map(p => { const f = new Clip.ClipperOffset(3, 250), O = new Clip.Paths(); f.AddPath(up(p), 2, 4); f.Execute(O, -4 * K); return O.map(dn); }).flat();
+    m.safe = m.polys.filter((p, i) => m.cutsRaw ? i === 0 : m.panels[i].face).map(p => { const f = new Clip.ClipperOffset(3, 250), O = new Clip.Paths(); f.AddPath(up(p), 2, 4); f.Execute(O, -4 * K); return O.map(dn); }).flat();
     const holes = m.panels.reduce((s, p) => s + (p.holes || []).reduce((q, h) => q + Math.abs(area(h.poly)), 0), 0);
     const all = m.outline.flat(), bx = p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))];
     m.box = bx(all); m.full = bx(m.bleedLine.flat()); m.bleed = bleed;
@@ -314,6 +318,7 @@
     const M = pose(m, 1); m.gap = 0;
     for (const [a, p, b, q] of m.mates) m.gap = Math.max(m.gap, dist(apply(M[a], p), apply(M[b], q)));
     if (m.fan) for (const q of [m.fan.r0, m.fan.r1]) m.gap = Math.max(m.gap, dist(conePoint(m.fan, q, m.fan.a, 1), conePoint(m.fan, q, m.fan.a + m.fan.ph, 1)));
+    if (m.seam) m.gap = Math.max(m.gap, m.seam);
     m.overlap = m.sumArea - m.unionArea; const pieces = m.outline.filter(p => area(p) > 0).length;
     m.checks = [
       { ok: Math.abs(m.overlap) < 2 && pieces === (m.disc ? 2 : 1), text: 'No panels overlap on the flat sheet', bad: 'Panels overlap on the flat sheet' },
@@ -325,7 +330,7 @@
 
     /* faces for placing art, with the turn that makes art read upright once folded */
     if (!m.faces) m.faces = m.panels.filter(p => p.face).map(p => { const b = bx(p.poly), A = M[p.id]; return { id: p.id, name: p.name, c: centroid(p.poly), rot: upright(m, A), w: b[2] - b[0], h: b[3] - b[1] }; });
-    m.faces.forEach(f => { const q = Math.round(f.rot / 90) % 2 !== 0 && !m.fan; f.vw = q ? f.h : f.w; f.vh = q ? f.w : f.h; });
+    m.faces.forEach(f => { const q = Math.round(f.rot / 90) % 2 !== 0 && !m.cutsRaw; f.vw = q ? f.h : f.w; f.vh = q ? f.w : f.h; });
     return m;
   }
   /* rows map model space to the standing world: x right, y up, z towards you */
@@ -351,5 +356,5 @@
     L.push('0', 'ENDSEC', '0', 'EOF'); return L.join('\r\n') + '\r\n';
   }
 
-  root.PK = { PRODUCTS, BOARD, STOCK, STAND, build, pose, apply, conePoint, stage, dxf, bez, pathOf, polyPath, centroid, area, dist, n, D, clamp };
+  root.PK = { parts, PRODUCTS, BOARD, STOCK, STAND, build, pose, apply, conePoint, stage, dxf, bez, pathOf, polyPath, centroid, area, dist, n, D, clamp };
 })(typeof window === 'undefined' ? globalThis : window);
