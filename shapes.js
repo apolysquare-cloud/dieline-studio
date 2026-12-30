@@ -97,31 +97,62 @@
   function lunchbox(o) {
     const { L: l, W: w, H: S } = o, d = (o.flare ?? 10) * D, k = S * Math.tan(d), a = Math.asin(Math.min(.95, Math.tan(d))), P = [], C = blank(), end = .42;
     const fw = t => (90 * D - a) * stage(t, 0, end), dih = Math.acos(Math.sin(a) ** 2), press = t => stage(t, end, end + .13), y = 90 * D + a, up = (u, v) => t => y * stage(t, u, v);
-    const tuck = o.tuckD || clamp(S * .4, 12, 24), side = o.sideD || clamp(S / 3, 10, 22), z = Math.min(1, l / 120, w / 70), n = 3.5 * z, dv = 5.6 * z, dl = 4.9 * z, half = 13.6 * z, gap = 11 * z, cx = [l * .21, l * .79]; C.auto = { tuckD: tuck, sideD: side }; C.slits = [];
-    const y1 = w + S, y2 = y1 + w + 2 * k - .37, def = { F: [[0, 0], [l, 0], [l + k, -S], [-k, -S]], K: [[l, w], [0, w], [-k, w + S], [l + k, w + S]], L: [[0, w], [0, 0], [-S, -k], [-S, w + k]], R: [[l, 0], [l, w], [l + S, w + k], [l + S, -k]] };
+    const tuck = o.tuckD || clamp(S * .4, 12, 24), side = o.sideD || clamp(S / 3, 10, 22), z = Math.min(1, l / 120, w / 70); let n = 3.5 * z, dv = 5.6 * z, dl = 4.9 * z, half = 13.6 * z, gap = 11 * z, cx = [l * .21, l * .79]; C.slits = [];
+    const full = o.web !== 'notch', wide = l >= 165, lidD = o.lidD || w + 2 * k - .37, y1 = w + S, y2 = y1 + lidD, edge = full ? 1 : .668; C.auto = { tuckD: tuck, sideD: side, lidD };
+    if (full) { const small = S < 40; n = small ? 3.6 : 4.5; dv = small ? 5.5 : 7.2; dl = small ? 5.4 : 7.4; gap = wide ? 14 : 10.8; half = wide ? 16 : 13.5; const e = Math.min(wide ? 40.5 : 30.8, l * .27), q = Math.min(1, l / 115, w / 80); n *= q; gap *= q; half *= q; cx = [e, l - e]; }
+    const def = { F: [[0, 0], [l, 0], [l + k, -S], [-k, -S]], K: [[l, w], [0, w], [-k, w + S], [l + k, w + S]], L: [[0, w], [0, 0], [-S, -k], [-S, w + k]], R: [[l, 0], [l, w], [l + S, w + k], [l + S, -k]] };
     const vee = (c, y, h, q) => [[c + q * n, y], [c, y + h], [c - q * n, y]], at = (p, q, f) => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
     P.push({ id: 'base', name: 'Base', poly: rect(0, 0, l, w) });
-    const wall = { F: [def.F[0], def.F[1], def.F[2], ...[cx[1] + gap, cx[1] - gap, cx[0] + gap, cx[0] - gap].flatMap(c => vee(c, -S, dv, 1)), def.F[3]], K: def.K, L: [def.L[0], def.L[1], at(def.L[1], def.L[2], .668), def.L[2], def.L[3], at(def.L[0], def.L[3], .668)], R: [def.R[0], def.R[1], at(def.R[1], def.R[2], .668), def.R[2], def.R[3], at(def.R[0], def.R[3], .668)] };
+    const wall = { F: [def.F[0], def.F[1], def.F[2], ...[cx[1] + gap, cx[1] - gap, cx[0] + gap, cx[0] - gap].flatMap(c => vee(c, -S, dv, 1)), def.F[3]], K: def.K, L: [def.L[0], def.L[1], at(def.L[1], def.L[2], edge), def.L[2], def.L[3], at(def.L[0], def.L[3], edge)], R: [def.R[0], def.R[1], at(def.R[1], def.R[2], edge), def.R[2], def.R[3], at(def.R[0], def.R[3], edge)] };
     for (const [i, nm] of [['F', 'Front'], ['K', 'Back'], ['L', 'Right side'], ['R', 'Left side']]) P.push({ id: 'w' + i, name: nm, poly: wall[i], parent: 'base', hinge: [def[i][0], def[i][1]], fold: fw, face: 1 });
     for (const [A, i, B, j] of [['F', 0, 'L', 1], ['F', 1, 'R', 0], ['K', 1, 'L', 0], ['K', 0, 'R', 1]]) {
-      const c = def[A][i], f = def[A][3 - i], s = at(c, def[B][3 - j], .668), u = [B === 'L' ? -1 : 1, A === 'F' ? -1 : 1], m = [c[0] + u[0] * S * .523, c[1] + u[1] * S * .523], tip = [c[0] + u[0] * S * .738, c[1] + u[1] * S * .738], id = 'g' + A + B;
-      P.push({ id, name: '', poly: [c, f, tip, m], parent: 'w' + A, hinge: [c, f], fold: t => { const v = web(d, fw(t))[0]; return v + (dih - v) * press(t); }, layer: 1 });
+      const c = def[A][i], f = def[A][3 - i], s = at(c, def[B][3 - j], edge), wr = full ? o.webR || .76 : .523, u = [B === 'L' ? -1 : 1, A === 'F' ? -1 : 1], m = [c[0] + u[0] * S * wr, c[1] + u[1] * S * wr], tip = [c[0] + u[0] * S * .738, c[1] + u[1] * S * .738], id = 'g' + A + B;
+      P.push({ id, name: '', poly: full ? [c, f, m] : [c, f, tip, m], parent: 'w' + A, hinge: [c, f], fold: t => { const v = web(d, fw(t))[0]; return v + (dih - v) * press(t); }, layer: 1 });
       P.push({ id: id + '2', name: '', poly: [c, m, s], parent: id, hinge: [c, m], fold: t => web(d, fw(t))[1], layer: 2, flip: 1 });
       C.extra.push([c, s]); C.mates.push([id + '2', s, 'w' + B, s, 1]);
     }
     const mid = (y1 + y2) / 2, e = [mid + gap, mid - gap], lid = [[-k, y1], [l + k, y1], ...[...e].reverse().flatMap(c => [[l + k, c - n], [l + k - dl, c], [l + k, c + n]]), [l + k, y2], [-k, y2], ...e.flatMap(c => [[-k, c + n], [-k + dl, c], [-k, c - n]])];
     P.push({ id: 'lid', name: 'Lid', poly: lid, parent: 'wK', hinge: [[-k, y1], [l + k, y1]], fold: up(.76, 1), face: 1 });
-    P.push({ id: 'tuck', name: 'Front tuck', poly: soft([[-k, y2], [l + k, y2], [l + k - tuck * .2, y2 + tuck, tuck * .55], [-k + tuck * .2, y2 + tuck, tuck * .55]]), parent: 'lid', hinge: [[-k, y2], [l + k, y2]], fold: up(.6, .76), layer: 2 });
+    P.push({ id: 'tuck', name: 'Front tuck', poly: soft([[-k, y2], [l + k, y2], [l + k - tuck * .2, y2 + tuck, full ? 5.5 : tuck * .55], [-k + tuck * .2, y2 + tuck, full ? 5.5 : tuck * .55]]), parent: 'lid', hinge: [[-k, y2], [l + k, y2]], fold: up(.6, .76), layer: 2 });
     const r = 1.7 * z, arc = (x, y, a0) => ({ c: [x, y], r, a0: a0 * D, a1: (a0 + 90) * D });
-    for (const c of cx) { const A = c - half, B = c + half, v0 = y2 + tuck * .345, v1 = y2 + tuck * .725; C.slits.push(...run([A, v1], [A, v0 + r]), arc(A + r, v0 + r, 180), ...run([A + r, v0], [B - r, v0]), arc(B - r, v0 + r, 270), ...run([B, v0 + r], [B, v1])); }
+    for (const c of cx) { const A = c - half, B = c + half, v0 = y2 + (full ? 6.8 : tuck * .345), v1 = y2 + (full ? 12 : tuck * .725); C.slits.push(...run([A, v1], [A, v0 + r]), arc(A + r, v0 + r, 180), ...run([A + r, v0], [B - r, v0]), arc(B - r, v0 + r, 270), ...run([B, v0 + r], [B, v1])); }
     for (const [id, x, q] of [['L', -S, -1], ['R', l + S, 1]]) {
       P.push({ id: 't' + id, name: 'Side flap', small: 1, poly: soft([[x, -k], [x, w + k], [x + q * side, w + k - side * .13, side * .33], [x + q * side, -k + side * .13, side * .33]]), parent: 'w' + id, hinge: [[x, -k], [x, w + k]], fold: up(.56, .74), layer: 3 });
-      const u0 = x + q * side * .33, u1 = x + q * side * .66, A = w / 2 - half, B = w / 2 + half; C.slits.push(...run([u1, A], [u0 + q * r, A]), arc(u0 + q * r, A + r, q > 0 ? 180 : 270), ...run([u0, A + r], [u0, B - r]), arc(u0 + q * r, B - r, q > 0 ? 90 : 0), ...run([u0 + q * r, B], [u1, B]));
+      const u0 = x + q * (full ? 6.5 : side * .33), u1 = x + q * (full ? 11 : side * .66), A = w / 2 - half, B = w / 2 + half; C.slits.push(...run([u1, A], [u0 + q * r, A]), arc(u0 + q * r, A + r, q > 0 ? 180 : 270), ...run([u0, A + r], [u0, B - r]), arc(u0 + q * r, B - r, q > 0 ? 90 : 0), ...run([u0 + q * r, B], [u1, B]));
     }
     C.mates.push(['lid', [-k, y1 + w + 2 * k], 'wF', def.F[3]], ['lid', [l + k, y1 + w + 2 * k], 'wF', def.F[2]]); if (o.window) P.find(p => p.id === 'lid').holes = [win(0, y1, l, y2)];
     C.dims.push([[0, w * .4], [l, w * .4], 'L'], [[l * .15, 0], [l * .15, w], 'W'], [[l * .25, w], [l * .25, y1], 'Wall'], [[-k, y1 + 5], [l + k, y1 + 5], 'Rim']);
     const rise = S * Math.cos(a); return { panels: P, ...C, problems: k * 2 > w * .6 ? ['The walls lean out too far for this width. Reduce the lean or the wall height.'] : [], volume: frustum(l, w, l + 2 * k, w + 2 * k, rise), stand: 'base' };
   }
+
+  /* leakproof box with four closing flaps and a hook that locks through a slot at the centre */
+  function tabbox(o) {
+    const { L: l, W: w, H: S } = o, d = (o.flare ?? 5.4) * D, k = S * Math.tan(d), a = Math.asin(Math.min(.95, Math.tan(d))), P = [], C = blank(), end = .42, hx = l / 2 + k, hy = w / 2 + k;
+    const fw = t => (90 * D - a) * stage(t, 0, end), dih = Math.acos(Math.sin(a) ** 2), press = t => stage(t, end, end + .12), y = 90 * D + a, up = (u, v) => t => y * stage(t, u, v);
+    const cf = Math.min(o.chamD || hy * .45, hy * .8), tl = Math.max(o.slotFD || hy + 23, hy + 8), sl = Math.min(o.sideD || Math.min(hy + 24, hx + 6), 2 * hx - 4), sp = Math.min(o.sideS || 27, sl * .6), z = clamp(.55 + l / 250, .76, 1), wr = o.webR || (S > Math.sqrt(l * w) ? .68 : .72), ch = (o.webC || clamp(.12 + .06 * S / Math.sqrt(l * w) * 2, .16, .32)) * S * Math.SQRT1_2; C.auto = { chamD: cf, slotFD: tl, sideD: sl }; C.slits = [];
+    const def = { F: [[0, 0], [l, 0], [l + k, -S], [-k, -S]], K: [[l, w], [0, w], [-k, w + S], [l + k, w + S]], L: [[0, w], [0, 0], [-S, -k], [-S, w + k]], R: [[l, 0], [l, w], [l + S, w + k], [l + S, -k]] };
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, l, w) });
+    for (const [i, nm] of [['F', 'Front'], ['K', 'Back'], ['L', 'Right side'], ['R', 'Left side']]) P.push({ id: 'w' + i, name: nm, poly: def[i], parent: 'base', hinge: [def[i][0], def[i][1]], fold: fw, face: 1 });
+    for (const [A, i, B, j] of [['F', 0, 'L', 1], ['F', 1, 'R', 0], ['K', 1, 'L', 0], ['K', 0, 'R', 1]]) {
+      const c = def[A][i], f = def[A][3 - i], s = def[B][3 - j], u = [B === 'L' ? -1 : 1, A === 'F' ? -1 : 1], m = [c[0] + u[0] * S * wr, c[1] + u[1] * S * wr], id = 'g' + A + B, p1 = [m[0] - u[0] * ch, m[1] + u[1] * ch], p2 = [m[0] + u[0] * ch, m[1] - u[1] * ch];
+      P.push({ id, name: '', poly: [c, f, p1, m], parent: 'w' + A, hinge: [c, f], fold: t => { const v = web(d, fw(t))[0]; return v + (dih - v) * press(t); }, layer: 1 });
+      P.push({ id: id + '2', name: '', poly: [c, m, p2, s], parent: id, hinge: [c, m], fold: t => web(d, fw(t))[1], layer: 2, flip: 1 }); C.extra.push([c, s]); C.mates.push([id + '2', s, 'w' + B, s, 1]);
+    }
+    for (const [id, x, q] of [['L', -S, -1], ['R', l + S, 1]]) { const c = Math.min(sl - sp, hy - 2); P.push({ id: 't' + id, name: 'Side flap', small: 1, poly: [[x, -k], [x, w + k], [x + q * (sl - c), w + k], [x + q * sl, w + k - c], [x + q * sl, -k + c], [x + q * (sl - c), -k]], parent: 'w' + id, hinge: [[x, -k], [x, w + k]], fold: up(.54, .7), layer: 3 }); }
+    /* flap with the slot, and its tail that turns down inside */
+    const m = l / 2, Y = w + S, slot = hy - 1.6, g = l < 70 ? 14.3 : 17.5, tail = tl - slot, tip = Math.max(7, Math.min(hx - cf, hx - cf - tail)), w1 = hx - cf - Math.max(0, 0), st = Math.max(0, slot - cf);
+    P.push({ id: 'slot', name: 'Slot flap', poly: [[-k, Y], [l + k, Y], [l + k, Y + st], [m + w1, Y + slot], [m - w1, Y + slot], [-k, Y + st]], parent: 'wK', hinge: [[-k, Y], [l + k, Y]], fold: up(.68, .84), face: 1 });
+    P.push({ id: 'tail', name: '', poly: [[m - w1, Y + slot], [m + w1, Y + slot], [m + tip, Y + slot + Math.min(tail, w1 - tip)], [m - tip, Y + slot + Math.min(tail, w1 - tip)]], parent: 'slot', hinge: [[m - w1, Y + slot], [m + w1, Y + slot]], flat: 1, fold: quarter(.6, .74), layer: 2 });
+    C.creases.push([[m - w1, Y + slot], [m - g, Y + slot]], [[m + g, Y + slot], [m + w1, Y + slot]]); C.slits.push(...run([m + g, Y + slot], [m + g, Y + slot + 3], [m - g, Y + slot + 3], [m - g, Y + slot]));
+    /* flap with the hook */
+    const y0 = -S - hy, q = 26.4 * z, H = v => [m + v[0] * z, y0 - v[1] * z];
+    P.push({ id: 'hook', name: 'Lock flap', poly: [[l + k, -S], [-k, -S], [-k, y0 + cf], [m - w1, y0], [m + w1, y0], [l + k, y0 + cf]], parent: 'wF', hinge: [[l + k, -S], [-k, -S]], fold: up(.84, 1), face: 1 });
+    const bz = (A, B, Cc, E) => Array.from({ length: 9 }, (_, i) => { const t = i / 8, v = 1 - t; return [0, 1].map(n => v * v * v * A[n] + 3 * v * v * t * B[n] + 3 * v * t * t * Cc[n] + t * t * t * E[n]); });
+    if (w1 > q * .98) P.push({ id: 'tab', name: '', poly: [...bz([-17.5, 0], [-12, .2], [-9.5, 2.8], [-7.8, 6]), ...bz([-5.6, 10.1], [-2.5, 15.5], [.5, 18], [3.8, 18.4]), ...bz([3.8, 18.4], [9, 18.9], [13, 18.6], [16.4, 17.9]), [25.5, 8], [26.4, 2.7], [18.9, 2.7], [17.9, 2.3], [17.5, 1.3], [17.9, .4], [18.9, 0]].map(H), parent: 'hook', hinge: [H([18.9, 0]), H([-17.5, 0])], flat: 1, fold: quarter(.9, 1), layer: 3 });
+    C.dims.push([[0, w * .4], [l, w * .4], 'L'], [[l * .15, 0], [l * .15, w], 'W'], [[l * .25, w], [l * .25, Y], 'Wall']);
+    return { panels: P, ...C, problems: w1 < q ? ['The box is too narrow for the lock tab. Make the length bigger or reduce the chamfer.'] : L2(l, w, S, k) ? ['The walls are too tall for this base.'] : [], volume: frustum(l, w, l + 2 * k, w + 2 * k, S * Math.cos(a)), stand: 'base' };
+  }
+  const L2 = (l, w, S, k) => S > 2.2 * Math.max(l, w) || k * 2 > w;
 
   /* pizza box: side ears turn inside a double front wall that rolls over and locks into two slots in the base */
   function pizzabox(o) {
@@ -296,15 +327,16 @@
     C.dims.push([[0, H * .52], [L, H * .52], 'L'], [[L, H * .6], [x2, H * .6], 'W'], [[L * .14, 0], [L * .14, H], 'H'], [[x2 + L * .3, -d], [x2 + L * .3, 0], 'Base ' + d.toFixed(1)]);
     return { panels: P, ...C, auto: { glue: g, over, hemD: hem || clamp(H * .14, 25, 45), taperF: tm, taperG: ts }, handle, problems, volume: L * W * H / 1e6, stand: 'up' };
   }
-  { const p = PK.PRODUCTS.find(q => q.id === 'bag'), folded = p.make; p.make = o => (o.base === 'slit' ? slitbag : folded)(o); p.def.base = 'slit'; p.opts = ['base', ...p.opts]; }
+  { const p = PK.PRODUCTS.find(q => q.id === 'bag'), folded = p.make; p.make = o => (o.base === 'slit' ? slitbag : folded)(o); p.def.base = 'fold'; p.def.hem = false; p.opts = ['base', ...p.opts]; }
 
   Object.assign(PK.BOARD, { pulp: { name: 'Natural bagasse', color: '#cdb088', inside: '#cdb088' }, pulpw: { name: 'White bagasse', color: '#f6f4ec', inside: '#f1eee4' }, clear: { name: 'Matte white film', color: '#f7f7f6', inside: '#d9dbdd' }, flute: { name: 'Brown corrugated', color: '#bd935f', inside: '#b98f5c' }, whitef: { name: 'White corrugated', color: '#f8f7f3', inside: '#bd935f' }, rigid: { name: 'White rigid board', color: '#fbfaf7', inside: '#efece4' } });
   Object.assign(PK.STOCK, { thin: [[40, .05], [50, .06], [70, .08], [90, .11]], film: [[90, .1], [120, .13], [150, .16]], tag: [[90, .1], [200, .26], [300, .4]], pulp: [[350, .6], [450, .8]], corr: [[350, 1.5], [450, 3], [650, 4]], rigid: [[1000, 1.5], [1300, 2]] });
   const rim = [['L', 'Length at rim', 60, 350], ['W', 'Width at rim', 45, 300], ['H', 'Height', 15, 180]], K = ['kraft', 'white', 'wk'], M = ['pulpw', 'pulp'];
   PK.PRODUCTS.push(
     { id: 'square', name: 'Paper container', group: 'Bowls and containers', make: webbox, stock: 'board', gsm: 350, board: 'kraft', fields: rim, def: { L: 150, W: 150, H: 55, flare: 8 }, opts: ['flare'], shop: 'square-kraft-containers' },
-    { id: 'lunch', name: 'Lunch box', group: 'Food boxes', make: lunchbox, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Base length', 70, 350], ['W', 'Base width', 60, 300], ['H', 'Wall height', 25, 110]], def: { L: 150, W: 100, H: 45, flare: 10 }, opts: ['flare', 'window'], show: .84, shop: 'lunch-box' },
+    { id: 'lunch', name: 'Lunch box', group: 'Food boxes', make: lunchbox, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Base length', 70, 350], ['W', 'Base width', 60, 300], ['H', 'Wall height', 25, 110]], def: { L: 150, W: 100, H: 45, flare: 10, web: 'full' }, opts: ['web', 'flare', 'window'], show: .84, shop: 'lunch-box' },
     { id: 'noodle', name: 'Noodle box', group: 'Food boxes', make: webbox, stock: 'board', gsm: 300, board: 'white', fields: rim, def: { L: 95, W: 82, H: 92, flare: 7, flaps: true }, opts: ['flare'], show: .8, shop: 'noodle-wok-boxes' },
+    { id: 'tabbox', name: 'Lock tab food box', group: 'Food boxes', make: tabbox, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Base length', 60, 300], ['W', 'Base width', 44, 250], ['H', 'Wall height', 35, 140]], def: { L: 142, W: 110.9, H: 64.25, flare: 5.4 }, opts: ['flare'], show: .86, shop: 'lunch-box' },
     { id: 'pizza', name: 'Pizza box', group: 'Food boxes', make: pizzabox, stock: 'corr', gsm: 350, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 120, 500], ['W', 'Width', 120, 500], ['H', 'Height', 25, 80]], def: { L: 254, W: 254, H: 50.8 }, opts: ['window'], show: .87, shop: 'pizza-box' },
     { id: 'wedge', name: 'Sandwich wedge', group: 'Food boxes', make: wedge, stock: 'board', gsm: 300, board: 'kraft', fields: [['A', 'Back height', 80, 200], ['B', 'Base depth', 80, 200], ['W', 'Width', 40, 120]], def: { A: 125, B: 125, W: 80, window: true }, opts: ['window'], shop: 'sandwich-wedge-boxes' },
     { id: 'fries', name: 'Fries box', group: 'Food boxes', make: scoop, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Width at rim', 60, 180], ['W', 'Depth at rim', 35, 100], ['H', 'Height', 50, 170]], def: { L: 105, W: 52, H: 105, flare: 6 }, opts: ['flare'], shop: 'french-fries-box' },
