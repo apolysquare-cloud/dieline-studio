@@ -158,6 +158,36 @@
     return { panels: [], polys: [out], cutsRaw: loop(out), creasesRaw: [], guides: [], surf: { ...grid(120, 2, (a, b) => [-c + 2 * c * a, -w + o.W * b]), map }, seam: 0, faces: [-1, 0, 1].map((i, j) => ({ id: j === 1 ? 'front' : 'p' + j, name: ['Left', 'Front', 'Right'][j], c: [i * c / 2, 0], rot: 0, w: c * .45, h: o.W })), mates: [], problems: [], volume: 0, noVolume: 1, flatOnly: 1, stand: 'up', dims: [[[-c, -w * .7], [c, -w * .7], 'One turn'], [[-c * .97, -w], [-c * .97, w], 'W']] };
   }
 
+  /* slit-base carry bag: gusset, front, gusset, back, glue flap, with four separate base flaps.
+     The gusset diagonals and the half-gusset line let the finished bag pack flat. */
+  function slitbag(o) {
+    const { L, W, H } = o, P = [], C = blank(), over = o.over || 25, d = W / 2 + over, g = o.glue || 25, hem = o.hem ? Math.min(o.hemD || clamp(H * .14, 25, 45), H * .45) : 0, x2 = L + W, x3 = 2 * L + W, body = quarter(.12, .55), rel = 1;
+    P.push({ id: 'front', name: 'Front', poly: rect(0, 0, L, H), face: 1 });
+    P.push({ id: 'side2', name: 'Left gusset', poly: rect(-W, 0, 0, H), parent: 'front', hinge: [[0, 0], [0, H]], fold: body, face: 1 });
+    P.push({ id: 'side1', name: 'Right gusset', poly: rect(L, 0, x2, H), parent: 'front', hinge: [[L, 0], [L, H]], fold: body, face: 1 });
+    P.push({ id: 'back', name: 'Back', poly: rect(x2, 0, x3, H), parent: 'side1', hinge: [[x2, 0], [x2, H]], fold: body, face: 1 });
+    const gc = Math.min(g, H * .4); P.push({ id: 'glue', name: 'Glue flap', poly: [[x3, 0], [x3 + g, gc], [x3 + g, H], [x3, H]], parent: 'back', hinge: [[x3, 0], [x3, H]], fold: body, glue: 1, layer: 1 });
+    C.mates.push(['back', [x3, 0], 'side2', [-W, 0]], ['back', [x3, H], 'side2', [-W, H]]);
+    const tm = Math.min(6, L * .08), ts = Math.min(10, W * .16);
+    /* a = outer edge of the blank there, so no relief is needed */
+    for (const [n, a, b, ra, rb, t, u, v, lay, nm] of [['side2', -W, 0, 0, rel, ts, .56, .74, 2, ''], ['side1', L, x2, rel, rel, ts, .56, .74, 2, ''], ['back', x2, x3, rel, 0, tm, .7, .88, 1, 'Base, inner'], ['front', 0, L, rel, rel, tm, .82, 1, 0, 'Base, outer']])
+      P.push({ id: n + 'B', name: nm, poly: [[a + ra, 0], [b - rb, 0], [b - rb - t, -d], [a + ra + t, -d]], parent: n, hinge: [[a + ra, 0], [b - rb, 0]], fold: quarter(u, v), layer: lay, glue: lay === 1 });
+    const h = W / 2, m1 = -W / 2, m2 = L + W / 2;
+    for (const m of [m1, m2]) C.creases.push([[m, -d], [m, H + hem]], [[m - h, 0], [m, h]], [[m + h, 0], [m, h]]);
+    C.creases.push([[-W, h], [m1, h]], [[m2, h], [x3 + (h >= gc ? g : g * h / gc), h]]);
+    if (hem) [['side2', -W, 0], ['front', 0, L], ['side1', L, x2], ['back', x2, x3]].forEach(([n, a, b], i) => { P.push({ id: n + 'H', name: n === 'front' ? 'Top turn-in' : '', poly: rect(a, H, b, H + hem), parent: n, hinge: [[a, H], [b, H]], fold: t => 179.5 * D * stage(t, 0, .14), layer: 1, flip: 1 }); if (i) C.extra.push([[a, H], [a, H + hem]]); });
+    const hs = o.handle, span = clamp(L * .4, 50, 150), y = H - clamp(H * .07, 14, 24), cx = { front: L / 2, back: x2 + L / 2 };
+    for (const n of ['front', 'back']) { const c = cx[n], put = (id, q) => { const p = P.find(z => z.id === id); (p.holes = p.holes || []).push(q); };
+      if (hs === 'rope') for (const s of [-1, 1]) { put(n, circle(c + s * span / 2, y, 2.5)); if (hem > H - y + 4) put(n + 'H', circle(c + s * span / 2, 2 * H - y, 2.5)); }
+      if (hs === 'die') { const w = Math.min(90, L * .5) / 2, q = 12; put(n, roundRect(c - w, y - 2 * q, c + w, y, q)); if (hem > H - y + 2 * q + 4) put(n + 'H', roundRect(c - w, 2 * H - y, c + w, 2 * H - y + 2 * q, q)); } }
+    const handle = ['rope', 'twist', 'flat'].includes(hs) ? { span, y: hs === 'rope' ? y : H - 30, rise: clamp(L * .42, 70, 130), kind: hs, cx, H } : null, problems = [];
+    if (d > L - 4) problems.push('The base flaps are longer than the bag. Use a length of ' + Math.ceil(d + 4) + ' mm or more, or a smaller base overlap.');
+    if (H < W * .8) problems.push('Bag is too short for this gusset. Use a height of ' + Math.ceil(W * .8) + ' mm or more.');
+    C.dims.push([[0, H * .52], [L, H * .52], 'L'], [[L, H * .6], [x2, H * .6], 'W'], [[L * .14, 0], [L * .14, H], 'H'], [[x2 + L * .3, -d], [x2 + L * .3, 0], 'Base ' + d.toFixed(1)]);
+    return { panels: P, ...C, auto: { glue: g, over, hemD: hem || clamp(H * .14, 25, 45) }, handle, problems, volume: L * W * H / 1e6, stand: 'up' };
+  }
+  { const p = PK.PRODUCTS.find(q => q.id === 'bag'), folded = p.make; p.make = o => (o.base === 'slit' ? slitbag : folded)(o); p.def.base = 'fold'; p.opts = ['base', ...p.opts]; }
+
   Object.assign(PK.BOARD, { pulp: { name: 'Natural bagasse', color: '#cdb088', inside: '#cdb088' }, pulpw: { name: 'White bagasse', color: '#f6f4ec', inside: '#f1eee4' }, clear: { name: 'Matte white film', color: '#f7f7f6', inside: '#d9dbdd' }, flute: { name: 'Brown corrugated', color: '#bd935f', inside: '#b98f5c' }, whitef: { name: 'White corrugated', color: '#f8f7f3', inside: '#bd935f' }, rigid: { name: 'White rigid board', color: '#fbfaf7', inside: '#efece4' } });
   Object.assign(PK.STOCK, { thin: [[40, .05], [50, .06], [70, .08], [90, .11]], film: [[90, .1], [120, .13], [150, .16]], tag: [[90, .1], [200, .26], [300, .4]], pulp: [[350, .6], [450, .8]], corr: [[350, 1.5], [450, 3], [650, 4]], rigid: [[1000, 1.5], [1300, 2]] });
   const rim = [['L', 'Length at rim', 60, 350], ['W', 'Width at rim', 45, 300], ['H', 'Height', 15, 180]], K = ['kraft', 'white', 'wk'], M = ['pulpw', 'pulp'];

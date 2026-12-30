@@ -14,7 +14,7 @@ for (const p of PK.PRODUCTS) {
     if (p.opts.includes('flare')) o.flare = Math.round(Math.random() * 22);
     if (p.opts.includes('window')) o.window = Math.random() > .5;
     if (p.opts.includes('cups')) o.cups = '124'[i % 3]; if (p.opts.includes('comp')) o.comp = '1 3 4 5 8'.split(' ')[i % 5];
-    if (p.id === 'bag') { o.handle = ['none', 'rope', 'die', 'twist', 'flat'][i % 5]; o.hem = i % 3 > 0; }
+    if (p.id === 'bag') { o.handle = ['none', 'rope', 'die', 'twist', 'flat'][i % 5]; o.hem = i % 3 > 0; o.base = i % 2 ? 'slit' : 'fold'; }
     run(o, false);
   }
 }
