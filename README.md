@@ -1,6 +1,6 @@
 # Dieline studio
 
-A browser tool for making packaging keylines and 3D mockups. 132 ready templates across 32 product types: bags, pouches, cups, lids, carriers, bowls and containers, food boxes, gift boxes, labels, tape, mailers and moulded bagasse items.
+A browser tool for making packaging keylines and 3D mockups. 133 ready templates across 32 product types: bags, pouches, cups, lids, carriers, bowls and containers, food boxes, gift boxes, labels, tape, mailers and moulded bagasse items.
 
 Live: https://apolysquare-cloud.github.io/dieline-studio/
 

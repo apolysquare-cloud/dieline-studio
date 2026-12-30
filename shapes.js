@@ -92,6 +92,65 @@
     return { panels: P, ...C, problems: H < 35 ? ['Box height must be 35 mm or more for the side tongues to hold.'] : W < H * 1.2 ? ['Width must be at least ' + Math.ceil(H * 1.2) + ' mm for this height.'] : [], volume: L * W * H / 1e6, stand: 'base' };
   }
 
+  const run = (...p) => p.slice(1).map((q, i) => ({ a: p[i], b: q }));
+  /* leakproof lunch box sized at the base: web corners, hooked lid tuck, side flaps that catch notches in the lid */
+  function lunchbox(o) {
+    const { L: l, W: w, H: S } = o, d = (o.flare ?? 10) * D, k = S * Math.tan(d), a = Math.asin(Math.min(.95, Math.tan(d))), P = [], C = blank(), end = .42;
+    const fw = t => (90 * D - a) * stage(t, 0, end), dih = Math.acos(Math.sin(a) ** 2), press = t => stage(t, end, end + .13), y = 90 * D + a, up = (u, v) => t => y * stage(t, u, v);
+    const tuck = o.tuckD || clamp(S * .4, 12, 24), side = o.sideD || clamp(S / 3, 10, 22), z = Math.min(1, l / 120, w / 70), n = 3.5 * z, dv = 5.6 * z, dl = 4.9 * z, half = 13.6 * z, gap = 11 * z, cx = [l * .21, l * .79]; C.auto = { tuckD: tuck, sideD: side }; C.slits = [];
+    const y1 = w + S, y2 = y1 + w + 2 * k - .37, def = { F: [[0, 0], [l, 0], [l + k, -S], [-k, -S]], K: [[l, w], [0, w], [-k, w + S], [l + k, w + S]], L: [[0, w], [0, 0], [-S, -k], [-S, w + k]], R: [[l, 0], [l, w], [l + S, w + k], [l + S, -k]] };
+    const vee = (c, y, h, q) => [[c + q * n, y], [c, y + h], [c - q * n, y]], at = (p, q, f) => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, l, w) });
+    const wall = { F: [def.F[0], def.F[1], def.F[2], ...[cx[1] + gap, cx[1] - gap, cx[0] + gap, cx[0] - gap].flatMap(c => vee(c, -S, dv, 1)), def.F[3]], K: def.K, L: [def.L[0], def.L[1], at(def.L[1], def.L[2], .668), def.L[2], def.L[3], at(def.L[0], def.L[3], .668)], R: [def.R[0], def.R[1], at(def.R[1], def.R[2], .668), def.R[2], def.R[3], at(def.R[0], def.R[3], .668)] };
+    for (const [i, nm] of [['F', 'Front'], ['K', 'Back'], ['L', 'Right side'], ['R', 'Left side']]) P.push({ id: 'w' + i, name: nm, poly: wall[i], parent: 'base', hinge: [def[i][0], def[i][1]], fold: fw, face: 1 });
+    for (const [A, i, B, j] of [['F', 0, 'L', 1], ['F', 1, 'R', 0], ['K', 1, 'L', 0], ['K', 0, 'R', 1]]) {
+      const c = def[A][i], f = def[A][3 - i], s = at(c, def[B][3 - j], .668), u = [B === 'L' ? -1 : 1, A === 'F' ? -1 : 1], m = [c[0] + u[0] * S * .523, c[1] + u[1] * S * .523], tip = [c[0] + u[0] * S * .738, c[1] + u[1] * S * .738], id = 'g' + A + B;
+      P.push({ id, name: '', poly: [c, f, tip, m], parent: 'w' + A, hinge: [c, f], fold: t => { const v = web(d, fw(t))[0]; return v + (dih - v) * press(t); }, layer: 1 });
+      P.push({ id: id + '2', name: '', poly: [c, m, s], parent: id, hinge: [c, m], fold: t => web(d, fw(t))[1], layer: 2, flip: 1 });
+      C.extra.push([c, s]); C.mates.push([id + '2', s, 'w' + B, s, 1]);
+    }
+    const mid = (y1 + y2) / 2, e = [mid + gap, mid - gap], lid = [[-k, y1], [l + k, y1], ...[...e].reverse().flatMap(c => [[l + k, c - n], [l + k - dl, c], [l + k, c + n]]), [l + k, y2], [-k, y2], ...e.flatMap(c => [[-k, c + n], [-k + dl, c], [-k, c - n]])];
+    P.push({ id: 'lid', name: 'Lid', poly: lid, parent: 'wK', hinge: [[-k, y1], [l + k, y1]], fold: up(.76, 1), face: 1 });
+    P.push({ id: 'tuck', name: 'Front tuck', poly: soft([[-k, y2], [l + k, y2], [l + k - tuck * .2, y2 + tuck, tuck * .55], [-k + tuck * .2, y2 + tuck, tuck * .55]]), parent: 'lid', hinge: [[-k, y2], [l + k, y2]], fold: up(.6, .76), layer: 2 });
+    const r = 1.7 * z, arc = (x, y, a0) => ({ c: [x, y], r, a0: a0 * D, a1: (a0 + 90) * D });
+    for (const c of cx) { const A = c - half, B = c + half, v0 = y2 + tuck * .345, v1 = y2 + tuck * .725; C.slits.push(...run([A, v1], [A, v0 + r]), arc(A + r, v0 + r, 180), ...run([A + r, v0], [B - r, v0]), arc(B - r, v0 + r, 270), ...run([B, v0 + r], [B, v1])); }
+    for (const [id, x, q] of [['L', -S, -1], ['R', l + S, 1]]) {
+      P.push({ id: 't' + id, name: 'Side flap', small: 1, poly: soft([[x, -k], [x, w + k], [x + q * side, w + k - side * .13, side * .33], [x + q * side, -k + side * .13, side * .33]]), parent: 'w' + id, hinge: [[x, -k], [x, w + k]], fold: up(.56, .74), layer: 3 });
+      const u0 = x + q * side * .33, u1 = x + q * side * .66, A = w / 2 - half, B = w / 2 + half; C.slits.push(...run([u1, A], [u0 + q * r, A]), arc(u0 + q * r, A + r, q > 0 ? 180 : 270), ...run([u0, A + r], [u0, B - r]), arc(u0 + q * r, B - r, q > 0 ? 90 : 0), ...run([u0 + q * r, B], [u1, B]));
+    }
+    C.mates.push(['lid', [-k, y1 + w + 2 * k], 'wF', def.F[3]], ['lid', [l + k, y1 + w + 2 * k], 'wF', def.F[2]]); if (o.window) P.find(p => p.id === 'lid').holes = [win(0, y1, l, y2)];
+    C.dims.push([[0, w * .4], [l, w * .4], 'L'], [[l * .15, 0], [l * .15, w], 'W'], [[l * .25, w], [l * .25, y1], 'Wall'], [[-k, y1 + 5], [l + k, y1 + 5], 'Rim']);
+    const rise = S * Math.cos(a); return { panels: P, ...C, problems: k * 2 > w * .6 ? ['The walls lean out too far for this width. Reduce the lean or the wall height.'] : [], volume: frustum(l, w, l + 2 * k, w + 2 * k, rise), stand: 'base' };
+  }
+
+  /* pizza box: side ears turn inside a double front wall that rolls over and locks into two slots in the base */
+  function pizzabox(o) {
+    const { L, W, H, t: th } = o, P = [], C = blank(), e = .6 * th, i = th, j = .95 * th, hs = H - .8 * th, rl = Math.max(3, 3.2 * th), y1 = W + H, y2 = y1 + W - 4 * th, tk = Math.min(o.tuckD || H - 1.5 * th, H), ear = Math.min(2 * H, L / 2 - 1), rN = Math.min(7.5, H * .3), cx = L / 2; C.auto = { tuckD: tk };
+    const slot = [.2, .6].map(f => [L * f, L * (f + .2)]), fold = (a, b) => C.creases.push([a, b]);
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, L, W), holes: slot.map(([a, b]) => roundRect(a, .02, b, rl, rl * .48)) });
+    P.push({ id: 'F', name: 'Front', poly: [[0, 0], [L, 0], [L + e, 0], [L + e, -H], [L, -H], [0, -H], [-e, -H], [-e, 0]], parent: 'base', hinge: [[0, 0], [L, 0]], flat: 1, fold: quarter(.36, .52), face: 1 });
+    fold([0, 0], [slot[0][0], 0]); fold([slot[0][1], 0], [slot[1][0], 0]); fold([slot[1][1], 0], [L, 0]);
+    const g = .55 * th, d = -H - rl, q0 = d - (H - 1.5 * th), tab = Math.max(3, 2.6 * th);
+    P.push({ id: 'roll', name: '', poly: [[L, -H], [0, -H], [g, d], [L - g, d]], parent: 'F', hinge: [[L, -H], [0, -H]], fold: quarter(.5, .62) });
+    P.push({ id: 'inner', name: 'Inner front', small: 1, poly: [[L - g, d], [g, d], [g, q0], ...slot.flatMap(([a, b]) => [[a + .3, q0], [a + 1.6, q0 - tab], [b - 1.6, q0 - tab], [b - .3, q0]]), [L - g, q0]], parent: 'roll', hinge: [[L - g, d], [g, d]], fold: quarter(.54, .7), layer: 1 });
+    P.push({ id: 'K', name: 'Back', poly: [[L, W], [0, W], [-e, W], [-e, y1], [0, y1], [L, y1], [L + e, y1], [L + e, W]], parent: 'base', hinge: [[L, W], [0, W]], fold: quarter(.3, .46), face: 1 });
+    for (const [x, q, nm] of [[0, -1, 'Right side'], [L, 1, 'Left side']]) {
+      const X = v => x + q * v, id = 's' + q, xl = X(-j);
+      P.push({ id, name: nm, poly: [[X(0), i], [X(0), W - i], [X(hs), W - i], [X(hs), i]], parent: 'base', hinge: [[X(0), i], [X(0), W - i]], fold: quarter(0, .22), face: 1 });
+      const tip = i - Math.max(ear, H * .5), low = Math.max(-H, tip + 1);
+      P.push({ id: 'Fe' + q, name: 'Front ear', small: 1, poly: [[X(hs), i], [X(0), i], [X(0), 0], [X(e), 0], [X(e), low], [X(e + H * .1), tip], [X(hs), tip]], parent: id, hinge: [[X(hs), i], [X(0), i]], fold: quarter(.18, .34), layer: 1 });
+      P.push({ id: 'Ke' + q, name: 'Back ear', small: 1, poly: [[X(hs), W - i], [X(0), W - i], [X(0), W], [X(e), W], [X(e), y1], [X(hs), y1]], parent: id, hinge: [[X(hs), W - i], [X(0), W - i]], fold: quarter(.18, .32), layer: 1 });
+      const fl = H - th, dy = fl * .355, R = H * .26; P.push({ id: 'f' + q, name: 'Lid flap', small: 1, poly: soft([[xl, y1 + th], [xl, y2], [xl + q * fl, y2 - dy, R], [xl + q * fl, y1 + th + dy, R]]), parent: 'lid', hinge: [[xl, y1 + th], [xl, y2]], fold: quarter(.62, .78), layer: 2 });
+    }
+    const arc = Array.from({ length: 17 }, (_, n) => [cx + rN * Math.cos(n / 16 * Math.PI), y2 + rN * Math.sin(n / 16 * Math.PI)]);
+    P.splice(P.findIndex(p => p.id === 's-1'), 0, { id: 'lid', name: 'Lid', poly: [[0, y1], [L, y1], [L - j, y1 + th], [L - j, y2], ...arc, [j, y2], [j, y1 + th]], parent: 'K', hinge: [[0, y1], [L, y1]], fold: quarter(.76, 1), face: 1 });
+    P.push({ id: 'tuck', name: 'Front tuck', poly: [[j, y2], ...[...arc].reverse(), ...soft([[L - j, y2], [L - j - tk * .36, y2 + tk, H * .24], [j + tk * .36, y2 + tk, H * .24], [j, y2]]).slice(0, -1)], parent: 'lid', hinge: [[j, y2], [L - j, y2]], flat: 1, fold: quarter(.62, .78), layer: 2 });
+    fold([j, y2], [cx - rN, y2]); fold([cx + rN, y2], [L - j, y2]);
+    C.mates.push(['lid', [0, y1 + W], 'F', [0, -H]], ['lid', [L, y1 + W], 'F', [L, -H]]); if (o.window) P.find(p => p.id === 'lid').holes = [win(0, y1, L, y2)];
+    C.dims.push([[0, W * .4], [L, W * .4], 'L'], [[L * .15, 0], [L * .15, W], 'W'], [[L * .25, W], [L * .25, y1], 'H']);
+    return { panels: P, ...C, problems: L < H * 2.2 || W < H * 2 ? ['The base is too small for this height. Lower the height or use a carton.'] : [], volume: L * W * H / 1e6, stand: 'base' };
+  }
+
   /* regular slotted carton (FEFCO 0201): four walls, glue flap, four equal flaps top and bottom.
      Allowances follow board thickness: slots 2t wide, side flaps creased 2/3 t inside the main flaps. */
   function shipper(o) {
@@ -244,9 +303,9 @@
   const rim = [['L', 'Length at rim', 60, 350], ['W', 'Width at rim', 45, 300], ['H', 'Height', 15, 180]], K = ['kraft', 'white', 'wk'], M = ['pulpw', 'pulp'];
   PK.PRODUCTS.push(
     { id: 'square', name: 'Paper container', group: 'Bowls and containers', make: webbox, stock: 'board', gsm: 350, board: 'kraft', fields: rim, def: { L: 150, W: 150, H: 55, flare: 8 }, opts: ['flare'], shop: 'square-kraft-containers' },
-    { id: 'lunch', name: 'Lunch box', group: 'Food boxes', make: webbox, stock: 'board', gsm: 250, board: 'kraft', fields: rim, def: { L: 180, W: 120, H: 50, flare: 6, flaps: true }, opts: ['flare'], show: .8, shop: 'lunch-box' },
+    { id: 'lunch', name: 'Lunch box', group: 'Food boxes', make: lunchbox, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Base length', 70, 350], ['W', 'Base width', 60, 300], ['H', 'Wall height', 25, 110]], def: { L: 150, W: 100, H: 45, flare: 10 }, opts: ['flare', 'window'], show: .84, shop: 'lunch-box' },
     { id: 'noodle', name: 'Noodle box', group: 'Food boxes', make: webbox, stock: 'board', gsm: 300, board: 'white', fields: rim, def: { L: 95, W: 82, H: 92, flare: 7, flaps: true }, opts: ['flare'], show: .8, shop: 'noodle-wok-boxes' },
-    { id: 'pizza', name: 'Pizza box', group: 'Food boxes', make: mailer, stock: 'corr', gsm: 350, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 120, 500], ['W', 'Width', 120, 500], ['H', 'Height', 25, 80]], def: { L: 254, W: 254, H: 38 }, opts: ['window'], show: .87, shop: 'pizza-box' },
+    { id: 'pizza', name: 'Pizza box', group: 'Food boxes', make: pizzabox, stock: 'corr', gsm: 350, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 120, 500], ['W', 'Width', 120, 500], ['H', 'Height', 25, 80]], def: { L: 254, W: 254, H: 50.8 }, opts: ['window'], show: .87, shop: 'pizza-box' },
     { id: 'wedge', name: 'Sandwich wedge', group: 'Food boxes', make: wedge, stock: 'board', gsm: 300, board: 'kraft', fields: [['A', 'Back height', 80, 200], ['B', 'Base depth', 80, 200], ['W', 'Width', 40, 120]], def: { A: 125, B: 125, W: 80, window: true }, opts: ['window'], shop: 'sandwich-wedge-boxes' },
     { id: 'fries', name: 'Fries box', group: 'Food boxes', make: scoop, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Width at rim', 60, 180], ['W', 'Depth at rim', 35, 100], ['H', 'Height', 50, 170]], def: { L: 105, W: 52, H: 105, flare: 6 }, opts: ['flare'], shop: 'french-fries-box' },
     { id: 'carrier', name: 'Cup carrier', group: 'Cups', make: carrier, stock: 'board', gsm: 400, board: 'kraft', fields: [['L', 'Length', 90, 300], ['W', 'Width', 80, 260], ['H', 'Height', 20, 120], ['cup', 'Cup hole', 45, 100]], def: { L: 210, W: 105, H: 55, cup: 74, cups: '2' }, opts: ['cups'], shop: 'cup-holder' },
