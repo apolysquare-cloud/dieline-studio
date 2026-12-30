@@ -64,6 +64,57 @@
     return { panels: P, ...C, problems: H < 14 ? ['Box height must be 14 mm or more for the side walls to roll.'] : [], volume: L * W * H / 1e6, stand: 'base' };
   }
 
+  /* polygon with some corners rounded: each point is [x, y, radius] */
+  const soft = pts => pts.flatMap(([x, y, r], i) => {
+    if (!r) return [[x, y]]; const A = pts[(i + pts.length - 1) % pts.length], B = pts[(i + 1) % pts.length], u = [A[0] - x, A[1] - y], v = [B[0] - x, B[1] - y], a = Math.hypot(...u), b = Math.hypot(...v), half = Math.acos(clamp((u[0] * v[0] + u[1] * v[1]) / a / b, -1, 1)) / 2, k = Math.min(r / Math.tan(half), a * .48, b * .48), R = k * Math.tan(half);
+    const p = [x + u[0] / a * k, y + u[1] / a * k], q = [x + v[0] / b * k, y + v[1] / b * k], m = [u[0] / a + v[0] / b, u[1] / a + v[1] / b], l = Math.hypot(...m), c = [x + m[0] / l * R / Math.sin(half), y + m[1] / l * R / Math.sin(half)], s = Math.atan2(p[1] - c[1], p[0] - c[0]); let d = Math.atan2(q[1] - c[1], q[0] - c[0]) - s; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+    return Array.from({ length: 11 }, (_, j) => [c[0] + R * Math.cos(s + d * j / 10), c[1] + R * Math.sin(s + d * j / 10)]);
+  });
+  /* cake box without glue: notched ears inside the side walls, held by lid tongues pushed through a slit in each side */
+  function lockbox(o) {
+    const { L, W, H } = o, P = [], C = blank(), y1 = W + H, y2 = y1 + W, s = H / 2 + 1, si = Math.min(s, W * .3), e = Math.min(H, W / 2 - 1), k = Math.min(o.tuckD || clamp(H / 3, 14, 45), H - 2), g = Math.min(o.tongD || clamp(H / 6, 8, 20), H / 2 - 4); C.auto = { tuckD: k, tongD: g }; C.slits = [];
+    P.push({ id: 'base', name: 'Base', poly: rect(0, 0, L, W) });
+    P.push({ id: 'F', name: 'Front', poly: [[0, 0], [L, 0], [L, -H], [0, -H]], parent: 'base', hinge: [[0, 0], [L, 0]], fold: quarter(0, .3), face: 1 });
+    P.push({ id: 'K', name: 'Back', poly: [[L, W], [0, W], [0, y1], [L, y1]], parent: 'base', hinge: [[L, W], [0, W]], fold: quarter(0, .3), face: 1 });
+    P.push({ id: 'lid', name: 'Lid', poly: rect(0, y1, L, y2), parent: 'K', hinge: [[0, y1], [L, y1]], fold: quarter(.66, .86), face: 1 });
+    const n = k * .176, r = Math.min(k * .56, 24); P.push({ id: 'tuck', name: 'Front tuck', poly: soft([[0, y2], [L, y2], [L - n, y2 + k, r], [n, y2 + k, r]]), parent: 'lid', hinge: [[0, y2], [L, y2]], fold: quarter(.52, .68), layer: 2 });
+    for (const [x, q, nm] of [[0, -1, 'Right side'], [L, 1, 'Left side']]) {
+      const X = v => x + q * v, id = 's' + q;
+      P.push({ id, name: nm, poly: [[X(0), 0], [X(0), W], [X(e * .2), W], [X(H), W], [X(H), 0], [X(e * .2), 0]], parent: 'base', hinge: [[X(0), 0], [X(0), W]], fold: quarter(.36, .55), face: 1 });
+      C.slits.push({ a: [X(H / 2 - .8), si], b: [X(H / 2 - .8), W - si] });
+      for (const [w, y, d] of [['F', 0, -1], ['K', W, 1]]) P.push({ id: w + 'e' + q, name: '', poly: soft([[X(0), y], [X(0), y + d * H], [X(e), y + d * H], [X(e), y + d * H * .257, Math.min(6, H * .06)], [X(e / 2), y + d * H / 2], [X(e * .2), y]]), parent: w, hinge: [[X(0), y], [X(0), y + d * H]], fold: quarter(.18, .4), layer: 1 });
+      P.push({ id: 'f' + q, name: 'Lid flap', small: 1, poly: [[X(0), y1], [X(0), y2], [X(s), y2 - si], [X(s), y1 + si]], parent: 'lid', hinge: [[X(0), y1], [X(0), y2]], fold: quarter(.85, 1), layer: -1 });
+      P.push({ id: 't' + q, name: '', poly: soft([[X(s), y1 + si], [X(s), y2 - si], [X(s + g), y2 - si, g * .48], [X(s + g), y1 + si, g * .48]]), parent: 'f' + q, hinge: [[X(s), y1 + si], [X(s), y2 - si]], fold: () => 0, flat: 1, layer: 2 });
+    }
+    C.mates.push(['lid', [0, y2], 'F', [0, -H]], ['lid', [L, y2], 'F', [L, -H]], ['F', [0, -H], 's-1', [-H, 0]], ['K', [L, y1], 's1', [L + H, W]]);
+    if (o.window) P.find(p => p.id === 'lid').holes = [win(0, y1, L, y2)];
+    C.dims.push([[0, W * .4], [L, W * .4], 'L'], [[L * .15, 0], [L * .15, W], 'W'], [[L * .25, W], [L * .25, y1], 'H']);
+    return { panels: P, ...C, problems: H < 35 ? ['Box height must be 35 mm or more for the side tongues to hold.'] : W < H * 1.2 ? ['Width must be at least ' + Math.ceil(H * 1.2) + ' mm for this height.'] : [], volume: L * W * H / 1e6, stand: 'base' };
+  }
+
+  /* regular slotted carton (FEFCO 0201): four walls, glue flap, four equal flaps top and bottom.
+     Allowances follow board thickness: slots 2t wide, side flaps creased 2/3 t inside the main flaps. */
+  function shipper(o) {
+    const { L, W, H, t: th } = o, P = [], C = blank(), sw = Math.max(o.slotD || Math.max(3, 2 * th), 1.5), s = Math.min(th * 2 / 3, sw / 2 - .2, H * .1), e = sw / 2, f = sw / 2 - s, less = Math.min(1, th / 3);
+    const g = Math.min(o.glue || clamp(W * .2, 30, 45), W - 2), d = o.flapD || W / 2 + th / 3, xs = [0, L, L + W, 2 * L + W, 2 * L + 2 * W - less], k = Math.min(g * Math.tan(15 * D), H * .3);
+    C.auto = { glue: g, slotD: sw, flapD: d };
+    /* rounded slot end, from the flap edge down to the slot floor; q = -1 left of a slot, 1 right of it */
+    const end = (x, q, top) => Array.from({ length: 9 }, (_, i) => { const a = i / 8 * 90 * D; return [x + q * (f + s * Math.cos(a)), top ? H - s * Math.sin(a) : s * Math.sin(a)]; });
+    const main = (a, b) => [...end(a, 1, 0), [a, s], [a, H - s], ...end(a, 1, 1).reverse(), ...end(b, -1, 1), [b, H - s], [b, s], ...end(b, -1, 0).reverse()], q = quarter(0, .45);
+    P.push({ id: 'front', name: 'Front', poly: main(xs[0], xs[1]), face: 1 });
+    P.push({ id: 'side1', name: 'Right side', poly: rect(xs[1], s, xs[2], H - s), parent: 'front', hinge: [[xs[1], s], [xs[1], H - s]], fold: q, face: 1 });
+    P.push({ id: 'back', name: 'Back', poly: main(xs[2], xs[3]), parent: 'side1', hinge: [[xs[2], s], [xs[2], H - s]], fold: q, face: 1 });
+    P.push({ id: 'side2', name: 'Left side', poly: rect(xs[3], s, xs[4], H - s), parent: 'back', hinge: [[xs[3], s], [xs[3], H - s]], fold: q, face: 1 });
+    P.push({ id: 'glue', name: 'Glue flap', poly: [[0, s], [0, H - s], [-g, H - s - k], [-g, s + k]], parent: 'front', hinge: [[0, s], [0, H - s]], fold: q, glue: 1, layer: 1 });
+    for (const [id, a, b, big] of [['front', xs[0], xs[1], 1], ['side1', xs[1], xs[2], 0], ['back', xs[2], xs[3], 1], ['side2', xs[3], xs[4], 0]]) for (const top of [1, 0]) {
+      const y = top ? H : 0, z = top ? H + d : -d, i = top ? H - s : s, h = big ? [[a + e, y], [b - e, y]] : [[a + f, i], [b - f, i]];
+      P.push({ id: id + (top ? 'T' : 'B'), name: big ? 'Main flap' : 'Side flap', small: 1, poly: big ? [h[0], h[1], [b - e, z], [a + e, z]] : [...end(a, 1, top).reverse(), [a + e, z], [b - e, z], ...end(b, -1, top)], parent: id, hinge: h, fold: big ? (top ? quarter(.84, 1) : quarter(.6, .74)) : (top ? quarter(.74, .86) : quarter(.46, .6)), layer: big ? 0 : 1 });
+    }
+    C.mates.push(['front', [0, 0], 'side2', [xs[4] + less, 0]], ['front', [0, H], 'side2', [xs[4] + less, H]]);
+    C.dims.push([[0, H * .3], [L, H * .3], 'L'], [[L, H * .45], [xs[2], H * .45], 'W'], [[L * .15, 0], [L * .15, H], 'H']);
+    return { panels: P, ...C, problems: L < W ? ['Length must be the longer side, so swap length and width.'] : [], volume: L * W * H / 1e6, stand: 'up' };
+  }
+
   function wedge(o) {
     const { A, B, W } = o, P = [], C = blank(), c = Math.hypot(A, B), g = clamp(Math.min(A, B) * .13, 10, 16);
     P.push({ id: 'base', name: 'Bottom', poly: rect(0, 0, W, B) });
@@ -208,6 +259,8 @@
     { id: 'wrap', name: 'Wrapping paper', group: 'Labels and stickers', make: card, stock: 'thin', gsm: 40, board: 'white', boards: ['white', 'kraft'], fields: [['L', 'Width', 100, 1000], ['H', 'Height', 100, 1000]], def: { L: 254, H: 254 }, opts: [], cone: 1, shop: 'wrapping-paper' },
     { id: 'tape', name: 'Packing tape', group: 'Shipping', make: tape, stock: 'thin', gsm: 50, board: 'kraft', boards: ['kraft', 'white'], fields: [['W', 'Tape width', 24, 100], ['D', 'Roll diameter', 60, 160]], def: { W: 48, D: 110 }, opts: [], cone: 1, shop: 'packing-tapes' },
     { id: 'mailer', name: 'Mailer box', group: 'Shipping', make: mailer, stock: 'corr', gsm: 450, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 90, 500], ['W', 'Width', 90, 450], ['H', 'Height', 25, 200]], def: { L: 102, W: 102, H: 38 }, opts: [], show: .87, shop: 'shipping-boxes' },
+    { id: 'lockbox', name: 'Cake box, no glue', group: 'Food boxes', make: lockbox, stock: 'board', gsm: 350, board: 'white', fields: [['L', 'Length', 100, 500], ['W', 'Width', 100, 500], ['H', 'Height', 40, 200]], def: { L: 254, W: 254, H: 101.6 }, opts: ['window'], show: .84, shop: 'bakery-packaging' },
+    { id: 'rsc', name: 'Shipping carton', group: 'Shipping', make: shipper, stock: 'corr', gsm: 450, board: 'flute', boards: ['flute', 'whitef'], fields: [['L', 'Length', 100, 800], ['W', 'Width', 80, 600], ['H', 'Height', 60, 800]], def: { L: 310, W: 230, H: 260 }, opts: [], bleed: 5, show: .9, shop: 'shipping-boxes' },
     { id: 'plate', name: 'Bagasse plate', group: 'Bagasse', make: o => lathe({ ...o, kind: 'plate' }), stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['top', 'Diameter', 100, 350], ['H', 'Depth', 8, 45]], def: { top: 229, H: 22 }, opts: [], cone: 1, shop: 'plates' },
     { id: 'round', name: 'Bagasse bowl', group: 'Bagasse', make: o => lathe({ ...o, kind: 'bowl' }), stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['top', 'Diameter', 50, 260], ['H', 'Height', 18, 120]], def: { top: 159, H: 70 }, opts: [], cone: 1, shop: 'bowls' },
     { id: 'meal', name: 'Meal tray', group: 'Bagasse', make: mealtray, stock: 'pulp', gsm: 450, board: 'pulpw', boards: M, fields: [['L', 'Length', 120, 400], ['W', 'Width', 100, 350], ['H', 'Depth', 15, 70]], def: { L: 292, W: 241, H: 38, comp: '5' }, opts: ['comp'], cone: 1, shop: 'bagasse-meal-tray' },

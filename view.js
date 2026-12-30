@@ -42,7 +42,7 @@
       this.fan = null;
       if (model.fan) {
         const F = model.fan, qs = [], NF = 128; for (let i = 0; i <= 4 && F.hem; i++) qs.push(F.rb + (F.r0 - F.rb) * i / 4 - (i === 4 ? 1e-4 : 0)); for (let i = 0; i <= 16; i++) qs.push(F.r0 + (F.r1 - F.r0) * i / 16); for (let i = 1; i <= 16 && F.curl; i++) qs.push(F.r1 + F.curl * i / 16);
-        const g = new T.BufferGeometry(), U = [], ix = [], QF = []; for (const q of qs) for (let j = 0; j <= NF; j++) { const f = F.a + (F.ph + F.extra(q)) * j / NF; QF.push([q, f]); U.push(...uv(q * Math.sin(f), q * Math.cos(f))); }
+        const g = new T.BufferGeometry(), U = [], ix = [], QF = []; for (const q of qs) for (let j = 0; j <= NF; j++) { const l = F.lead ? F.lead(q) : 0, f = F.a - l + (F.ph + F.extra(q) + l) * j / NF; QF.push([q, f]); U.push(...uv(q * Math.sin(f), q * Math.cos(f))); }
         const w = NF + 1; for (let i = 0; i < qs.length - 1; i++) for (let j = 0; j < NF; j++) { const a = i * w + j; ix.push(a, a + w + 1, a + 1, a, a + w, a + w + 1); }
         /* wind so the print side faces out */
         for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]];
@@ -61,7 +61,7 @@
       const S = STAND[m.stand], q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().set(...S[0], 0, ...S[1], 0, ...S[2], 0, 0, 0, 0, 1)); this.root.quaternion.identity().slerp(q, stage(t, .05, .95)); this.root.position.set(0, 0, 0);
       if (this.surf) { const P = this.surf.attributes.position; m.surf.pts.forEach((p, i) => P.setXYZ(i, ...m.surf.map(p[0], p[1], t))); P.needsUpdate = true; this.surf.computeVertexNormals(); }
       if (this.fan) {
-        const F = m.fan, P = this.fan.g.attributes.position, k = stage(t, .5, .7); this.fan.QF.forEach(([q, f], i) => { const p = conePoint(F, q, f, t); if (f > F.a + F.ph && k) { const r = Math.hypot(p[0], p[2]), s = 1 - .5 * k / r; p[0] *= s; p[2] *= s; } P.setXYZ(i, ...p); }); P.needsUpdate = true; this.fan.g.computeVertexNormals();
+        const F = m.fan, P = this.fan.g.attributes.position, k = stage(t, .5, .7); this.fan.QF.forEach(([q, f], i) => { const p = conePoint(F, q, f, t); if (f > F.a + F.ph - (F.lead ? F.lead(q) + 1e-6 : 0) && k) { const r = Math.hypot(p[0], p[2]), s = 1 - .5 * k / r; p[0] *= s; p[2] *= s; } P.setXYZ(i, ...p); }); P.needsUpdate = true; this.fan.g.computeVertexNormals();
         if (this.disc) { const { D, dg, rs, N } = this.disc, d = m.disc, A = dg.attributes.position, b = stage(t, .15, .35) * (Math.PI / 2 + Math.asin(F.sin)); let i = 0; for (const r of rs) for (let j = 0; j <= N; j++) { const a = j / N * 2 * Math.PI, e = Math.max(0, r - d.rad), R = Math.min(r, d.rad) + e * Math.cos(b); A.setXYZ(i++, R * Math.cos(a), R * Math.sin(a), e * Math.sin(b)); } A.needsUpdate = true; dg.computeVertexNormals();
           const s = stage(t, .3, .7), y = F.r0 * Math.cos(Math.asin(F.sin)) + d.rec; D.rotation.x = Math.PI / 2 * s; D.position.set(0, d.c[1] + (y - d.c[1]) * s, 0); }
       }

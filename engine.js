@@ -254,6 +254,24 @@
     return { auto, panels: [], polys, cutsRaw: cuts, creasesRaw: creases, guides, fan: { r0, r1, rt, rb, ph, a, extra, sin, S, curl, hem, R, r, H }, disc, faces, mates: [], problems, volume: V, stand: 'up',
       dims: [[pt(r1, -.0001), pt(r0, -.0001), 'Slant ' + S.toFixed(1)]], notes: ['Wrap angle ' + (ph / D).toFixed(2) + '°', 'Outer radius ' + rt.toFixed(2) + ' mm', 'Inner radius ' + rb.toFixed(2) + ' mm'].concat(disc ? ['Base disc Ø ' + (2 * disc.blank).toFixed(2) + ' mm'] : []) };
   }
+  /* outer wrap of a double wall cup: rounded corners, turn-in at the foot, straight glue strip.
+     Both side edges run parallel to the seam, so the overlap has one width from top to bottom. */
+  function wrapwall(o) {
+    const R = o.top / 2, r = o.bottom / 2, H = o.H, dR = Math.max(R - r, .5), S = Math.hypot(H, dR), sin = dR / S, ph = 2 * Math.PI * sin, h = ph / 2, a = -h, r1 = R / sin, r0 = r / sin;
+    const hem = o.footD || 6.25, lap = o.lapD || 7.7, strip = o.stripD ?? 2, glue = Math.min(o.glue || 6, lap + 6), e = lap / 2, c = Math.min(3, hem / 2), rb = r0 - hem, PI = Math.PI, as = (d, q) => Math.asin(clamp(d / q, -.9, .9));
+    const pt = (q, f) => [q * Math.sin(f), q * Math.cos(f)], out = (q, d) => pt(q, h + as(d, q)), mir = p => [-p[0], p[1]];
+    const fT = h + as(e - c, r1 - c), fB = h + as(e - c, rb + c), cT = pt(r1 - c, fT), cB = pt(rb + c, fB), nr = [Math.cos(h), -Math.sin(h)], add = (p, k) => [p[0] + nr[0] * k, p[1] + nr[1] * k];
+    const eT = add(cT, c), eB = add(cB, c), low = out(r0, e), arc = (ce, q, a0, a1) => ({ c: ce, r: q, a0, a1 }), A = [arc([0, 0], r1, PI / 2 - fT, PI / 2 + fT), arc([0, 0], rb, PI / 2 - fB, PI / 2 + fB), arc(cT, c, -h, PI / 2 - fT), arc(cB, c, -PI / 2 - fB, -h), arc(mir(cT), c, PI / 2 + fT, PI + h), arc(mir(cB), c, PI + h, 3 * PI / 2 + fB)];
+    const sT = mir(add(eT, strip)), sB = mir(add(low, strip)), seg = (p, q) => ({ a: p, b: q }), cuts = [...A, seg(eT, eB)].concat(strip ? [seg(mir(eT), sT), seg(sT, sB), seg(sB, mir(low)), seg(mir(low), mir(eB))] : [seg(mir(eT), mir(eB))]);
+    const pts = (s, n, rev) => { const q = Array.from({ length: n + 1 }, (_, i) => { const t = s.a0 + (s.a1 - s.a0) * i / n; return [s.c[0] + s.r * Math.cos(t), s.c[1] + s.r * Math.sin(t)]; }); return rev ? q.reverse() : q; };
+    const poly = [...pts(A[2], 8), ...pts(A[0], 120), ...pts(A[4], 8), ...(strip ? [sT, sB, mir(low)] : []), ...pts(A[5], 8), ...pts(A[1], 120, 1), ...pts(A[3], 8)];
+    const fold = arc([0, 0], r0, PI / 2 - h - as(e, r0), PI / 2 + h + as(e, r0)), guides = [seg(out(rb, e - glue), out(r1, e - glue))]; if (strip) guides.push(seg(mir(eT), mir(low)));
+    const problems = []; if (o.top - o.bottom < 4) problems.push('The top must be at least 4 mm wider than the bottom, or the blank is no longer a cone.'); if (rb < 5 || ph > 5.6) problems.push('This shape is too shallow for one wrapped wall. Raise the height or bring the two diameters closer.');
+    const faces = [['Front', 0], ['Left', -ph / 4], ['Right', ph / 4]].map(([name, f]) => ({ id: name.toLowerCase(), name, c: pt((r0 + r1) / 2, f), rot: -f / D, w: ph * (r0 + r1) / 2 * .3, h: S * .7 })), lead = q => as(q > r0 && q < r1 - c ? e + strip : e, q);
+    return { auto: { footD: hem, lapD: lap, glue, stripD: strip }, panels: [], polys: [poly], cutsRaw: cuts, creasesRaw: [fold], guides, fan: { r0, r1, rt: r1, rb, ph, a, extra: q => as(e, q), lead, sin, S, curl: 0, hem, R, r, H }, disc: null, faces, mates: [], problems, volume: 0, noVolume: 1, stand: 'up',
+      dims: [[pt(r1, -.0001), pt(r0, -.0001), 'Slant ' + S.toFixed(1)]], notes: ['Wrap angle ' + (ph / D).toFixed(2) + '°', 'Outer radius ' + r1.toFixed(2) + ' mm', 'Inner radius ' + rb.toFixed(2) + ' mm'] };
+  }
+
   /* point on the rolling wall: q = flat radius, f = flat angle from the seam-free centre, t = fold */
   function conePoint(F, q, f, t) {
     const k1 = stage(t, 0, .7), k2 = stage(t, .7, 1), sn = 1 + (F.sin - 1) * k1, B = Math.asin(sn), th = f / sn;
@@ -276,6 +294,7 @@
   const PRODUCTS = [
     { id: 'bag', name: 'Carry bag', group: 'Bags', make: bag, stock: 'bag', gsm: 120, board: 'kraft', fields: [['L', 'Length', 90, 600], ['W', 'Gusset', 40, 250], ['H', 'Height', 90, 700]], def: { L: 250, W: 110, H: 310, handle: 'twist', hem: true }, sizes: [['Small', { L: 180, W: 80, H: 220 }], ['Medium', { L: 250, W: 110, H: 310 }], ['Large', { L: 320, W: 130, H: 400 }], ['Takeaway wide', { L: 280, W: 170, H: 290 }]], opts: ['handle', 'hem'] },
     { id: 'cup', name: 'Paper cup', group: 'Cups', make: o => cone({ ...o, kind: 'cup' }), stock: 'cup', gsm: 250, board: 'white', fields: [['top', 'Top diameter', 40, 130], ['bottom', 'Bottom diameter', 28, 110], ['H', 'Height', 40, 220]], def: { top: 80, bottom: 56, H: 92 }, sizes: [['4 oz', { top: 62, bottom: 45, H: 62 }], ['8 oz', { top: 80, bottom: 56, H: 92 }], ['12 oz', { top: 90, bottom: 60, H: 112 }], ['16 oz', { top: 90, bottom: 60, H: 136 }]], opts: [], cone: 1 },
+    { id: 'dwrap', name: 'Double wall outer wrap', group: 'Cups', make: wrapwall, stock: 'board', gsm: 300, board: 'white', fields: [['top', 'Top diameter', 45, 130], ['bottom', 'Bottom diameter', 32, 125], ['H', 'Height', 35, 200]], def: { top: 83.1, bottom: 65.4, H: 94.2 }, opts: [], cone: 1, shop: 'paper-cups' },
     { id: 'csleeve', name: 'Cup sleeve', group: 'Cups', make: o => cone({ ...o, kind: 'csleeve' }), stock: 'board', gsm: 300, board: 'kraft', fields: [['top', 'Top diameter', 40, 130], ['bottom', 'Bottom diameter', 28, 125], ['H', 'Height', 30, 120]], def: { top: 80, bottom: 65, H: 60 }, sizes: [['For 8 oz', { top: 76, bottom: 62, H: 54 }], ['For 12 and 16 oz', { top: 84, bottom: 68, H: 60 }]], opts: [], cone: 1 },
     { id: 'bowl', name: 'Paper bowl', group: 'Bowls', make: o => cone({ ...o, kind: 'bowl' }), stock: 'cup', gsm: 300, board: 'kraft', fields: [['top', 'Top diameter', 80, 220], ['bottom', 'Bottom diameter', 60, 200], ['H', 'Height', 30, 140]], def: { top: 150, bottom: 128, H: 60 }, sizes: [['500 ml', { top: 150, bottom: 128, H: 45 }], ['750 ml', { top: 150, bottom: 128, H: 60 }], ['1000 ml', { top: 150, bottom: 128, H: 75 }]], opts: [], cone: 1 },
     { id: 'burger', name: 'Burger box', group: 'Food boxes', make: clamshell, stock: 'board', gsm: 300, board: 'wk', fields: [['L', 'Length at rim', 80, 260], ['W', 'Width at rim', 80, 260], ['H', 'Total height', 40, 140]], def: { L: 118, W: 118, H: 76, flare: 14 }, sizes: [['Regular', { L: 118, W: 118, H: 76 }], ['Large', { L: 140, W: 140, H: 86 }], ['Snack', { L: 170, W: 110, H: 66 }]], opts: ['flare', 'window'] },
@@ -307,13 +326,13 @@
     const m = prod.make(o); m.crease = o;
     if (m.cutsRaw) { m.cuts = m.cutsRaw; m.folds = m.creasesRaw; }
     else {
-      const hs = m.panels.filter(p => p.hinge).map(p => p.hinge).concat(m.extra);
+      const hs = m.panels.filter(p => p.hinge).map(p => p.hinge).concat(m.extra), creased = m.panels.filter(p => p.hinge && !p.flat).map(p => p.hinge).concat(m.extra);
       m.cuts = []; const seen = new Set();
       for (const p of m.panels) {
         p.poly.forEach((a, i) => { for (const s of subtract([a, p.poly[(i + 1) % p.poly.length]], hs)) { const k = [s.a, s.b].map(q => q.map(v => (v + 1e-9).toFixed(2)).join()).sort().join('|'); if (!seen.has(k)) { seen.add(k); m.cuts.push(s); } } });
         for (const h of p.holes || []) if (h.arc) m.cuts.push({ c: h.arc.c, r: h.arc.r, a0: 0, a1: Math.PI }, { c: h.arc.c, r: h.arc.r, a0: Math.PI, a1: 2 * Math.PI }); else m.cuts.push(...h.segs);
       }
-      m.folds = hs.concat(m.creases).map(([a, b]) => ({ a, b })); m.polys = m.panels.map(p => p.poly); m.guides = m.guides || [];
+      m.cuts.push(...(m.slits || [])); m.folds = creased.concat(m.creases).map(([a, b]) => ({ a, b })); m.polys = m.panels.map(p => p.poly); m.guides = m.guides || [];
     }
     const K = 1000, up = p => { const q = p.map(([x, y]) => ({ X: Math.round(x * K), Y: Math.round(y * K) })); return Clip.Clipper.Orientation(q) ? q : q.reverse(); }, dn = p => p.map(q => [q.X / K, q.Y / K]);
     /* union, closed by 0.02 mm so rounding on slanted creases cannot leave hairline splits */
