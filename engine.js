@@ -120,16 +120,33 @@
     const xs = tube(P, C, L, W, H, g, ['Front', 'Right side', 'Back', 'Left side'], 0, .5), c = Math.max(.5, th * .8);
     const tuck = o.tuckD || clamp(W * .35, 12, 22), d = Math.min(W * .7, L / 2 - 2); C.auto = { glue: g, tuckD: tuck };
     const flap = (n, a, b, y, s) => P.push({ id: n + (s > 0 ? 'T' : 'B'), name: 'Dust flap', small: 1, poly: [[a + c, y], [b - c, y], [b - c - 3, y + s * d * .45], [b - c - W * .14, y + s * d], [a + c + W * .14, y + s * d], [a + c + 3, y + s * d * .45]], parent: n, hinge: [[a + c, y], [b - c, y]], fold: quarter(.5, .72), layer: 2 });
-    flap('side1', xs[1], xs[2], H, 1); flap('side1', xs[1], xs[2], 0, -1); flap('side2', xs[3], xs[4], H, 1); flap('side2', xs[3], xs[4], 0, -1);
+    const close = o.close || 'reverse', tucked = close === 'reverse' || close === 'straight', q = (u, v) => quarter(u, v);
+    flap('side1', xs[1], xs[2], H, 1); flap('side2', xs[3], xs[4], H, 1); if (tucked) { flap('side1', xs[1], xs[2], 0, -1); flap('side2', xs[3], xs[4], 0, -1); }
+    /* snap-lock: a slotted panel, two angled side flaps and a tongue that locks through the slot */
+    if (close === 'snap') {
+      const d1 = W * .75, d2 = W / 2, s = Math.min(W * .55, L / 2 - 1), bot = (id, pts, u, v, layer, name) => P.push({ id: id + 'B', name, poly: pts, parent: id, hinge: [pts[0], pts[1]], fold: q(u, v), layer });
+      bot('front', [[1, 0], [L - 1, 0], [L - 1, -d1], [L * .76, -d1], [L * .72, -d2], [L * .28, -d2], [L * .24, -d1], [1, -d1]], .84, .97, 0, 'Lock panel');
+      const a = xs[2], X = f => a + L * f; bot('back', [[a + 1, 0], [a + L - 1, 0], [a + L - 3, -d2], [X(.74), -d2], [X(.7), -d1], [X(.3), -d1], [X(.26), -d2], [a + 3, -d2]], .52, .68, 1, 'Lock tongue');
+      for (const [id, u, m] of [['side1', xs[1], 0], ['side2', xs[3], 1]]) { const Z = x => m ? u + W - x : u + x, pts = [[Z(1), 0], [Z(W - 1), 0], [Z(W - 1), -s * .35], [Z(W * .55), -s], [Z(4), -s]]; bot(id, m ? [pts[1], pts[0], ...pts.slice(2).reverse()].map((p, i, all) => p) : pts, .66, .82, 2, ''); }
+    }
+    /* auto-lock: corner tabs fold back at 45 degrees and glue to the side flaps, so the base springs shut */
+    if (close === 'auto') {
+      const h = Math.min(W / 2, L * .46), e = Math.min(16, W * .22), s2 = t => 180 * D * stage(t, .46, .62);
+      for (const [id, a, lay] of [['front', 0, 0], ['back', xs[2], 1]]) {
+        P.push({ id: id + 'B', name: id === 'front' ? 'Base, outer' : 'Base, inner', poly: [[a + 1, 0], [a + L, 0], [a + L - h, -h], [a + L - h, -h - e], [a + L * .5 - (L - h > L * .5 ? 0 : h * .2), -h - e], [a + 4, -h * .72]], parent: id, hinge: [[a + 1, 0], [a + L, 0]], fold: q(.62, .82), layer: lay });
+        P.push({ id: id + 'G', name: '', poly: [[a + L, 0], [a + L - 3, -h * .92], [a + L - h, -h]], parent: id + 'B', hinge: [[a + L, 0], [a + L - h, -h]], fold: s2, glue: 1, layer: lay + 1, flip: 1 });
+      }
+      for (const [id, a] of [['side1', xs[1]], ['side2', xs[3]]]) P.push({ id: id + 'B', name: '', poly: [[a + 1, 0], [a + W - 1, 0], [a + W - 3, -h * .5], [a + W * .5, -h * .96], [a + 3, -h * .96]], parent: id, hinge: [[a + 1, 0], [a + W - 1, 0]], fold: q(.62, .82), layer: 3 });
+    }
     const lid = (n, a, b, y, s, id, nm) => {
       P.push({ id, name: nm, poly: rect(a + c / 2, Math.min(y, y + s * W), b - c / 2, Math.max(y, y + s * W)), parent: n, hinge: [[a + c / 2, y], [b - c / 2, y]], fold: quarter(.72, .95), layer: 0, face: 1 });
       const e = y + s * W; P.push({ id: id + 'K', name: 'Tuck', small: 1, poly: [[a + 1 + c, e], [b - 1 - c, e], [b - 1 - c, e + s * tuck * .4], [b - 8 - c, e + s * tuck], [a + 8 + c, e + s * tuck], [a + 1 + c, e + s * tuck * .4]], parent: id, hinge: [[a + 1 + c, e], [b - 1 - c, e]], fold: quarter(.74, 1), layer: 2 });
     };
-    lid('back', xs[2], xs[3], H, 1, 'lid', 'Top lid'); lid('front', 0, L, 0, -1, 'base', 'Bottom lid');
-    C.mates.push(['lid', [xs[2] + c / 2, H + W], 'front', [L - c / 2, H]], ['base', [c / 2, -W], 'back', [xs[3] - c / 2, 0]]);
+    lid('back', xs[2], xs[3], H, 1, 'lid', 'Top lid'); if (close === 'reverse') lid('front', 0, L, 0, -1, 'base', 'Bottom lid'); if (close === 'straight') lid('back', xs[2], xs[3], 0, -1, 'base', 'Bottom lid');
+    C.mates.push(['lid', [xs[2] + c / 2, H + W], 'front', [L - c / 2, H]]); if (close === 'reverse') C.mates.push(['base', [c / 2, -W], 'back', [xs[3] - c / 2, 0]]); if (close === 'straight') C.mates.push(['base', [xs[2] + c / 2, -W], 'front', [L - c / 2, 0]]);
     if (o.window) P[0].holes = [win(0, H * .1, L, H * .9)];
     C.dims.push([[0, H * .3], [L, H * .3], 'L'], [[L, H * .45], [xs[2], H * .45], 'W'], [[L * .15, 0], [L * .15, H], 'H']);
-    return { panels: P, ...C, problems: L < 24 ? ['Carton length must be 24 mm or more.'] : [], volume: L * W * H / 1e6, stand: 'up' };
+    return { panels: P, ...C, problems: L < 24 ? ['Carton length must be 24 mm or more.'] : close === 'auto' && L < W * .6 ? ['Auto-lock needs a length of at least ' + Math.ceil(W * .6) + ' mm for this width. Use snap-lock instead.'] : [], volume: L * W * H / 1e6, stand: 'up' };
   }
 
   /* four walls round a base; a = lean outwards. Returns wall ids. base spans x0..x1, y0..y1 */
@@ -264,7 +281,7 @@
     { id: 'burger', name: 'Burger box', group: 'Food boxes', make: clamshell, stock: 'board', gsm: 300, board: 'wk', fields: [['L', 'Length at rim', 80, 260], ['W', 'Width at rim', 80, 260], ['H', 'Total height', 40, 140]], def: { L: 118, W: 118, H: 76, flare: 14 }, sizes: [['Regular', { L: 118, W: 118, H: 76 }], ['Large', { L: 140, W: 140, H: 86 }], ['Snack', { L: 170, W: 110, H: 66 }]], opts: ['flare', 'window'] },
     { id: 'lidbox', name: 'Cake and meal box', group: 'Food boxes', make: lidbox, stock: 'board', gsm: 350, board: 'white', fields: [['L', 'Length', 70, 450], ['W', 'Width', 70, 450], ['H', 'Height', 15, 200]], def: { L: 200, W: 160, H: 70, window: true }, sizes: [['Half kg cake', { L: 205, W: 205, H: 100 }], ['Meal', { L: 200, W: 160, H: 60 }], ['Sweet 500 g', { L: 220, W: 150, H: 45 }], ['Pastry pair', { L: 160, W: 100, H: 80 }]], opts: ['window'] },
     { id: 'tray', name: 'Food tray', group: 'Food boxes', make: tray, stock: 'board', gsm: 300, board: 'kraft', fields: [['L', 'Length at rim', 70, 400], ['W', 'Width at rim', 60, 300], ['H', 'Height', 20, 100]], def: { L: 190, W: 130, H: 45, flare: 16 }, sizes: [['Fries', { L: 150, W: 100, H: 38 }], ['Loaded', { L: 190, W: 130, H: 45 }], ['Hot dog', { L: 210, W: 78, H: 40 }]], opts: ['flare'] },
-    { id: 'carton', name: 'Tuck carton', group: 'Food boxes', make: carton, stock: 'board', gsm: 300, board: 'white', fields: [['L', 'Length', 30, 300], ['W', 'Width', 20, 200], ['H', 'Height', 30, 400]], def: { L: 90, W: 55, H: 150 }, sizes: [['Tea 100 g', { L: 75, W: 50, H: 130 }], ['Snack', { L: 90, W: 55, H: 150 }], ['Cookies', { L: 160, W: 50, H: 200 }]], opts: ['window'] },
+    { id: 'carton', name: 'Tuck carton', group: 'Food boxes', make: carton, stock: 'board', gsm: 300, board: 'white', fields: [['L', 'Length', 30, 300], ['W', 'Width', 20, 200], ['H', 'Height', 30, 400]], def: { L: 90, W: 55, H: 150, close: 'reverse' }, sizes: [['Tea 100 g', { L: 75, W: 50, H: 130 }], ['Snack', { L: 90, W: 55, H: 150 }], ['Cookies', { L: 160, W: 50, H: 200 }]], opts: ['close', 'window'] },
     { id: 'sleeve', name: 'Box sleeve', group: 'Food boxes', make: sleeve, stock: 'board', gsm: 300, board: 'white', fields: [['L', 'Length', 50, 400], ['W', 'Width', 40, 350], ['H', 'Height', 12, 150]], def: { L: 180, W: 110, H: 50 }, sizes: [['Meal tray', { L: 180, W: 110, H: 50 }], ['Sushi', { L: 215, W: 95, H: 40 }]], opts: ['window'] }
   ];
 

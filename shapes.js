@@ -168,7 +168,7 @@
     P.push({ id: 'back', name: 'Back', poly: rect(x2, 0, x3, H), parent: 'side1', hinge: [[x2, 0], [x2, H]], fold: body, face: 1 });
     const gc = Math.min(g, H * .4); P.push({ id: 'glue', name: 'Glue flap', poly: [[x3, 0], [x3 + g, gc], [x3 + g, H], [x3, H]], parent: 'back', hinge: [[x3, 0], [x3, H]], fold: body, glue: 1, layer: 1 });
     C.mates.push(['back', [x3, 0], 'side2', [-W, 0]], ['back', [x3, H], 'side2', [-W, H]]);
-    const tm = Math.min(6, L * .08), ts = Math.min(10, W * .16);
+    const tm = Math.min(o.taperF || 6, L * .3), ts = Math.min(o.taperG || 10, W * .3);
     /* a = outer edge of the blank there, so no relief is needed */
     for (const [n, a, b, ra, rb, t, u, v, lay, nm] of [['side2', -W, 0, 0, rel, ts, .56, .74, 2, ''], ['side1', L, x2, rel, rel, ts, .56, .74, 2, ''], ['back', x2, x3, rel, 0, tm, .7, .88, 1, 'Base, inner'], ['front', 0, L, rel, rel, tm, .82, 1, 0, 'Base, outer']])
       P.push({ id: n + 'B', name: nm, poly: [[a + ra, 0], [b - rb, 0], [b - rb - t, -d], [a + ra + t, -d]], parent: n, hinge: [[a + ra, 0], [b - rb, 0]], fold: quarter(u, v), layer: lay, glue: lay === 1 });
@@ -184,9 +184,9 @@
     if (d > L - 4) problems.push('The base flaps are longer than the bag. Use a length of ' + Math.ceil(d + 4) + ' mm or more, or a smaller base overlap.');
     if (H < W * .8) problems.push('Bag is too short for this gusset. Use a height of ' + Math.ceil(W * .8) + ' mm or more.');
     C.dims.push([[0, H * .52], [L, H * .52], 'L'], [[L, H * .6], [x2, H * .6], 'W'], [[L * .14, 0], [L * .14, H], 'H'], [[x2 + L * .3, -d], [x2 + L * .3, 0], 'Base ' + d.toFixed(1)]);
-    return { panels: P, ...C, auto: { glue: g, over, hemD: hem || clamp(H * .14, 25, 45) }, handle, problems, volume: L * W * H / 1e6, stand: 'up' };
+    return { panels: P, ...C, auto: { glue: g, over, hemD: hem || clamp(H * .14, 25, 45), taperF: tm, taperG: ts }, handle, problems, volume: L * W * H / 1e6, stand: 'up' };
   }
-  { const p = PK.PRODUCTS.find(q => q.id === 'bag'), folded = p.make; p.make = o => (o.base === 'slit' ? slitbag : folded)(o); p.def.base = 'fold'; p.opts = ['base', ...p.opts]; }
+  { const p = PK.PRODUCTS.find(q => q.id === 'bag'), folded = p.make; p.make = o => (o.base === 'slit' ? slitbag : folded)(o); p.def.base = 'slit'; p.opts = ['base', ...p.opts]; }
 
   Object.assign(PK.BOARD, { pulp: { name: 'Natural bagasse', color: '#cdb088', inside: '#cdb088' }, pulpw: { name: 'White bagasse', color: '#f6f4ec', inside: '#f1eee4' }, clear: { name: 'Matte white film', color: '#f7f7f6', inside: '#d9dbdd' }, flute: { name: 'Brown corrugated', color: '#bd935f', inside: '#b98f5c' }, whitef: { name: 'White corrugated', color: '#f8f7f3', inside: '#bd935f' }, rigid: { name: 'White rigid board', color: '#fbfaf7', inside: '#efece4' } });
   Object.assign(PK.STOCK, { thin: [[40, .05], [50, .06], [70, .08], [90, .11]], film: [[90, .1], [120, .13], [150, .16]], tag: [[90, .1], [200, .26], [300, .4]], pulp: [[350, .6], [450, .8]], corr: [[350, 1.5], [450, 3], [650, 4]], rigid: [[1000, 1.5], [1300, 2]] });

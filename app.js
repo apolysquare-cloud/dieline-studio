@@ -4,7 +4,7 @@
   const FONTS = { Sans: 'Figtree,Arial,sans-serif', Serif: 'Georgia,serif', Bold: '"Arial Black",Impact,sans-serif', Script: '"Segoe Script","Brush Script MT",cursive' };
   const SHEETS = [['20 × 30 in', 508, 762], ['23 × 36 in', 584, 914], ['25 × 36 in', 635, 914], ['28 × 40 in', 711, 1016]];
   const fresh = p => { const g = STOCK[p.stock].find(s => s[0] === p.gsm); return { spec: { ...p.def, gsm: g[0], t: g[1], basis: 'crease' }, board: p.board, flood: '', bleed: 3, els: [] }; };
-  let S = { pid: 'bag', unit: 'mm', show: { dims: true, names: true, safe: false }, items: {}, src: {}, tab: 'size', fmt: 'pdf', main: '3d' }, sel = null, model, img = {}, view = null, zoom = { k: 1, x: 0, y: 0 }, past = [], next = [], dlApi = null;
+  let S = { pid: 'bag', unit: 'mm', show: { dims: true, names: true, safe: false, fill: true }, items: {}, src: {}, tab: 'size', fmt: 'pdf', main: '3d' }, sel = null, model, img = {}, view = null, zoom = { k: 1, x: 0, y: 0 }, past = [], next = [], dlApi = null;
   PRODUCTS.forEach(p => S.items[p.id] = fresh(p));
   const prod = () => PRODUCTS.find(p => p.id === S.pid), it = () => S.items[S.pid], el = () => it().els.find(e => e.id === sel);
   const U = v => S.unit === 'in' ? +(v / 25.4).toFixed(3) : +(+v).toFixed(2), un = v => S.unit === 'in' ? v * 25.4 : +v;
@@ -45,9 +45,9 @@
   /* flat sheet */
   const X = v => v, Y = v => -v;
   function flat() {
-    const small = $('sheet').parentNode.id === 'stagebox', m = model, [x0, y0, x1, y1] = m.full, pad = Math.max(x1 - x0, y1 - y0) * .035 + 4, W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad, k = zoom.k, vb = [x0 - pad + W * (1 - 1 / k) / 2 + zoom.x, -y1 - pad + H * (1 - 1 / k) / 2 + zoom.y, W / k, H / k], box = $('sheet').getBoundingClientRect(), px = Math.max(vb[2] / Math.max(box.width, 1), vb[3] / Math.max(box.height, 1)), fs = 12.5 * px, ns = 'vector-effect="non-scaling-stroke" fill="none"';
+    const small = $('sheet').parentNode.id === 'stagebox', m = model, [x0, y0, x1, y1] = m.full, out = S.show.dims && !small && m.panels.length > 1, pad = Math.max(x1 - x0, y1 - y0) * (out ? .09 : .035) + 4, W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad, k = zoom.k, vb = [x0 - pad + W * (1 - 1 / k) / 2 + zoom.x, -y1 - pad + H * (1 - 1 / k) / 2 + zoom.y, W / k, H / k], box = $('sheet').getBoundingClientRect(), px = Math.max(vb[2] / Math.max(box.width, 1), vb[3] / Math.max(box.height, 1)), fs = 12.5 * px, ns = 'vector-effect="non-scaling-stroke" fill="none"';
     let s = `<svg viewBox="${vb.join(' ')}" role="img" aria-label="Flat keyline of the ${esc(prod().name.toLowerCase())}"><defs><clipPath id="cb"><path d="${polyPath(m.bleedLine, X, Y)}"/></clipPath><pattern id="ht" width="${6 * px}" height="${6 * px}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V${6 * px}" stroke="#0005" stroke-width="${px}"/></pattern></defs>`;
-    s += `<g clip-path="url(#cb)"><path d="${polyPath(m.bleedLine, X, Y)}" fill="${base()}"/>`;
+    s += `<g clip-path="url(#cb)"><path d="${polyPath(m.bleedLine, X, Y)}" fill="${S.show.fill === false ? '#fff' : base()}"/>`;
     for (const e of it().els) { const p = picture(e); if (!p.ok) continue; const h = hOf(e); s += `<g class="el" data-id="${e.id}">` + spots(e).map(([x, y]) => `<image href="${esc(p.url)}" x="${-e.w / 2}" y="${-h / 2}" width="${e.w}" height="${h}" preserveAspectRatio="none" transform="translate(${n(x)} ${n(-y)}) rotate(${n(-e.rot)})"/>`).join('') + '</g>'; }
     s += '</g><g pointer-events="none">';
     m.panels.filter(p => p.glue).forEach(p => s += `<path d="${polyPath([p.poly], X, Y)}" fill="url(#ht)"/>`);
@@ -58,7 +58,11 @@
     if (S.show.names && !small) m.names.forEach(p => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1], L = p.name.length * fs * .6 + fs; if (p.small && Math.max(w, h) < L * 1.1) return; if (w > L && h > fs * 2) s += lab(p.c[0], p.box[1] + h * .78, p.name, '#1d1b16'); else if (h > L && w > fs * 1.8) s += lab(p.c[0], p.box[1] + h * .7, p.name, '#1d1b16', 1); });
     if (S.show.names && !small && m.fan) { s += lab(0, (m.fan.r0 + (m.fan.r1 - m.fan.r0) * .82), 'Wall, front centre', '#1d1b16'); if (m.disc) s += lab(m.disc.c[0], m.disc.c[1], 'Base disc', '#1d1b16'); }
     if (S.show.names && !small) (m.labels || []).forEach(([x, y, t]) => s += lab(x, y, t, '#1d1b16'));
-    if (S.show.dims && !small) m.dims.forEach(([a, b, t]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], z = 5 * px, hd = (p, q) => `M${n(p[0] + q * u[0] * z - u[1] * z * .6)} ${n(-(p[1] + q * u[1] * z + u[0] * z * .6))}L${n(p[0])} ${n(-p[1])}L${n(p[0] + q * u[0] * z + u[1] * z * .6)} ${n(-(p[1] + q * u[1] * z - u[0] * z * .6))}`; const nm = /\d/.test(t) ? t.replace(/([\d.]+)$/, v => U(v) + ' ' + S.unit) : t + ' ' + U(l) + ' ' + S.unit; s += `<path d="M${n(a[0])} ${n(-a[1])}L${n(b[0])} ${n(-b[1])}${hd(a, 1)}${hd(b, -1)}" ${ns} stroke="#1d1b16" stroke-width="1.1"/>` + lab((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, nm, '#1d1b16', Math.abs(u[1]) > .7 && l > 90 * px); });
+    /* main sizes sit outside the drawing with extension lines, stacked so they never cross */
+    const lanes = { x: [], y: [] }, place = (ax, lo, hi) => { let i = 0; const L = lanes[ax]; while ((L[i] || []).some(([p, q]) => lo < q - .5 && hi > p + .5)) i++; (L[i] = L[i] || []).push([lo, hi]); return i; }, ext = (a, b) => `<path d="M${n(a[0])} ${n(-a[1])}L${n(b[0])} ${n(-b[1])}" ${ns} stroke="#8d8390" stroke-width=".8"/>`;
+    if (S.show.dims && !small) m.dims.forEach(([a, b, t]) => {
+      const hz = Math.abs(a[1] - b[1]) < .5, vt = Math.abs(a[0] - b[0]) < .5;
+      if (out && (hz || vt) && !/^Hole/.test(t)) { const gap = 26 * px, off = 18 * px; if (hz) { const y = y0 - off - gap * place('x', Math.min(a[0], b[0]), Math.max(a[0], b[0])); s += ext(a, [a[0], y - 6 * px]) + ext(b, [b[0], y - 6 * px]); a = [a[0], y]; b = [b[0], y]; } else { const x = x0 - off - gap * place('y', Math.min(a[1], b[1]), Math.max(a[1], b[1])); s += ext(a, [x - 6 * px, a[1]]) + ext(b, [x - 6 * px, b[1]]); a = [x, a[1]]; b = [x, b[1]]; } } const l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], z = 5 * px, hd = (p, q) => `M${n(p[0] + q * u[0] * z - u[1] * z * .6)} ${n(-(p[1] + q * u[1] * z + u[0] * z * .6))}L${n(p[0])} ${n(-p[1])}L${n(p[0] + q * u[0] * z + u[1] * z * .6)} ${n(-(p[1] + q * u[1] * z - u[0] * z * .6))}`; const nm = /\d/.test(t) ? t.replace(/([\d.]+)$/, v => U(v) + ' ' + S.unit) : t + ' ' + U(l) + ' ' + S.unit; s += `<path d="M${n(a[0])} ${n(-a[1])}L${n(b[0])} ${n(-b[1])}${hd(a, 1)}${hd(b, -1)}" ${ns} stroke="#1d1b16" stroke-width="1.1"/>` + lab((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, nm, '#1d1b16', Math.abs(u[1]) > .7 && l > 90 * px); });
     s += '</g>'; const e = el();
     if (e && picture(e).ok) { const h = hOf(e), r = 8 * px; s += `<g transform="translate(${n(e.x)} ${n(-e.y)}) rotate(${n(-e.rot)})"><rect x="${-e.w / 2}" y="${-h / 2}" width="${e.w}" height="${h}" ${ns} stroke="#2b50d6" stroke-width="1.5"/><path d="M0 ${-h / 2}V${-h / 2 - 3 * r}" ${ns} stroke="#2b50d6" stroke-width="1.5"/><circle data-h="rot" cy="${-h / 2 - 3 * r}" r="${r}" fill="#fff" stroke="#2b50d6" stroke-width="${2 * px}" style="cursor:grab"/>${[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => `<rect data-h="size" x="${a * e.w / 2 - r}" y="${b * h / 2 - r}" width="${2 * r}" height="${2 * r}" rx="${2 * px}" fill="#fff" stroke="#2b50d6" stroke-width="${2 * px}" style="cursor:nwse-resize"/>`).join('')}</g>`; }
     $('sheet').innerHTML = s + '</svg>';
@@ -100,8 +104,8 @@
   const press = (b, v) => `<button data-v="${esc(v)}" aria-pressed="${b}">`;
   const INKS = [['#1d1b16', 'Black'], ['#b3201a', 'Red'], ['#e8762c', 'Orange'], ['#f2b632', 'Yellow'], ['#1f6b45', 'Green'], ['#1f45a8', 'Blue'], ['#e8a9b8', 'Pink'], ['#efe6d2', 'Cream']];
   const strengths = p => STOCK[p.stock].map(([g, t], k) => [g, t, ['Light', 'Medium', 'Strong', 'Extra strong'][k], g === p.gsm ? ', usual for this pack' : '']).concat(p.stock === 'board' ? [[380, 1.6, 'Corrugated', ', E-flute']] : []);
-  const OPT = { base: { label: 'Base style', pick: [['fold', 'Folded base, one piece'], ['slit', 'Slit base, four flaps']] }, handle: { label: 'Handle', pick: [['twist', 'Twisted paper'], ['flat', 'Flat paper'], ['rope', 'Rope through holes'], ['die', 'Punched grip'], ['none', 'No handle']] }, hem: { label: 'Fold the top edge in for strength' }, flare: { label: 'How far the walls lean out', max: 25 }, window: { label: 'Window cut-out' }, cups: { label: 'Cups to hold', pick: [['1', 'One'], ['2', 'Two'], ['4', 'Four']] }, comp: { label: 'Sections', pick: [['1', 'One'], ['3', 'Three'], ['4', 'Four'], ['5', 'Five'], ['8', 'Eight']] }, hole: { label: 'Hole for string' }, round: { label: 'Rounded shape' }, zip: { label: 'Show zip lock lines' }, valve: { label: 'Show valve position' } };
-  const PART = { glue: ['Glue flap', 6, 60], hemD: ['Top fold-in', 15, 90], over: ['Base overlap', 4, 40], tuckD: ['Tuck flap', 8, 90], curlD: ['Rim curl', 3, 16], footD: ['Base fold', 4, 16], lapD: ['Side overlap', 4, 25] };
+  const OPT = { close: { label: 'Top and bottom', pick: [['reverse', 'Reverse tuck'], ['straight', 'Straight tuck'], ['snap', 'Tuck top, snap-lock bottom'], ['auto', 'Tuck top, auto-lock bottom']] }, base: { label: 'Base style', pick: [['fold', 'Folded base, one piece'], ['slit', 'Slit base, four flaps']] }, handle: { label: 'Handle', pick: [['twist', 'Twisted paper'], ['flat', 'Flat paper'], ['rope', 'Rope through holes'], ['die', 'Punched grip'], ['none', 'No handle']] }, hem: { label: 'Fold the top edge in for strength' }, flare: { label: 'How far the walls lean out', max: 25 }, window: { label: 'Window cut-out' }, cups: { label: 'Cups to hold', pick: [['1', 'One'], ['2', 'Two'], ['4', 'Four']] }, comp: { label: 'Sections', pick: [['1', 'One'], ['3', 'Three'], ['4', 'Four'], ['5', 'Five'], ['8', 'Eight']] }, hole: { label: 'Hole for string' }, round: { label: 'Rounded shape' }, zip: { label: 'Show zip lock lines' }, valve: { label: 'Show valve position' } };
+  const PART = { glue: ['Glue flap', 6, 60], hemD: ['Top fold-in', 15, 90], over: ['Base overlap', 4, 40], taperF: ['Front flap taper', 1, 30], taperG: ['Gusset flap taper', 1, 30], tuckD: ['Tuck flap', 8, 90], curlD: ['Rim curl', 3, 16], footD: ['Base fold', 4, 16], lapD: ['Side overlap', 4, 25] };
   /* construction details: blank means the usual value, worked out from the size */
   function details() {
     const A = build(prod(), it().spec, Clip).auto || {}, keys = Object.keys(A); $('parts').hidden = !keys.length;
@@ -137,7 +141,7 @@
   $('thick').onchange = e => { const v = parseFloat(e.target.value); if (v >= .05 && v <= 4) it().spec.t = v; e.target.value = it().spec.t; rebuild(); commit(); };
   chip('sw', c => { it().flood = c; controls(); flat(); paint(); commit(); });
   chip('rail', k => { S.tab = k; tabs(); }); $('bleed').onchange = e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 15) it().bleed = v; e.target.value = it().bleed; rebuild(); commit(); };
-  for (const k of ['dims', 'names', 'safe']) $('s-' + k).onchange = e => { S.show[k] = e.target.checked; flat(); save(); };
+  for (const k of ['dims', 'names', 'safe', 'fill']) $('s-' + k).onchange = e => { S.show[k] = e.target.checked; flat(); save(); };
 
   /* elements */
   const place = (e, f, full) => { const q = picture(e), a = q.w / q.h, k = full ? 1 : .55; e.x = f.c[0]; e.y = f.c[1]; e.rot = +f.rot.toFixed(2); e.w = Math.min(f.vw * k, f.vh * k * a); };
@@ -249,7 +253,7 @@
   function start(d) {
     let o = d && d.S; try { o = o || JSON.parse(localStorage.getItem(KEY)); } catch (_) { }
     if (o && o.items) { S = { ...S, ...o, items: { ...S.items, ...o.items }, src: o.src || {} }; if (!prod()) S.pid = 'bag'; } else { S.items.bag.els.push({ id: 'e0', text: 'Your brand', font: 'Sans', color: '#1d1b16', w: 130, x: 125, y: 105, rot: 0 }); $('cont').hidden = true; }
-    for (const k of ['dims', 'names', 'safe']) $('s-' + k).checked = S.show[k]; last = light(); hist(); filter();
+    for (const k of ['dims', 'names', 'safe', 'fill']) $('s-' + k).checked = S.show[k] !== false; last = light(); hist(); filter();
     const ro = new ResizeObserver(() => { if (!model || $('editor').hidden) return; flat(); fit(); if (view) view.draw(); }); ro.observe($('sheet')); ro.observe($('view'));
     if (d && d.open) open(S.pid); else route(); setTimeout(thumbs, 30);
     document.fonts && document.fonts.ready.then(() => { for (const k in img) if (k[0] === 'T') delete img[k]; if (model) { flat(); paint(); list(); } });

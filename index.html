@@ -29,7 +29,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px
 #rules{background:var(--soft);padding:clamp(36px,5vw,64px) max(16px,4vw)}#rules>div{max-width:1340px;margin:auto}#rules dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:26px 40px;margin:24px 0 0}#rules dt{font-weight:700;font-size:18px}#rules dd{margin:6px 0 0;color:var(--mute)}
 </style>
 <div id="home"><header class="top"><h1>Dieline studio</h1><button id="cont">Continue last design</button></header>
-<section id="hero"><div><h2>Pick a pack, add your logo, see it in 3D</h2><p>118 ready templates, from paper bags and cups to pizza boxes, pouches and labels. Change the size, add a logo, then download a picture for your customer or a print file for your factory.</p><input id="q" type="search" placeholder="Search pizza, D-cut, 750 ml" aria-label="Search templates"></div><div id="pics" aria-hidden="true"></div></section>
+<section id="hero"><div><h2>Pick a pack, add your logo, see it in 3D</h2><p>122 ready templates, from paper bags and cups to pizza boxes, pouches and labels. Change the size, add a logo, then download a picture for your customer or a print file for your factory.</p><input id="q" type="search" placeholder="Search pizza, D-cut, 750 ml" aria-label="Search templates"></div><div id="pics" aria-hidden="true"></div></section>
 <section id="cat"><nav id="groups" aria-label="Product type"></nav><p class="sub" id="count" style="margin:6px 0 16px" role="status"></p><div id="cards"></div></section>
 <section id="rules"><div><h2>Before you send it to a plate maker</h2><dl>
 <div><dt>Check the scale</dt><dd>The PDF is drawn at 1:1 with a 100 mm bar. Print it at actual size and measure the bar with a ruler.</dd></div>
@@ -77,7 +77,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px
 <div id="acts"><button class="ic" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button><button class="ic" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button><button class="go" id="dl">Download</button></div></header>
 <main id="studio">
 <div id="main"><div class="tools"><div id="seg" role="group" aria-label="Main view"><button data-v="3d">3D pack</button><button data-v="flat">Flat dieline</button></div>
-<span class="row" id="flatkit"><details id="show"><summary>Show</summary><div><label class="chk"><input type="checkbox" id="s-dims" checked>Sizes</label><label class="chk"><input type="checkbox" id="s-names" checked>Panel names</label><label class="chk"><input type="checkbox" id="s-safe">Safe area for text</label></div></details><button class="ic" id="zo" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="ic" id="zi" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button><button id="zf">Fit</button></span>
+<span class="row" id="flatkit"><details id="show"><summary>Show</summary><div><label class="chk"><input type="checkbox" id="s-dims" checked>Sizes</label><label class="chk"><input type="checkbox" id="s-names" checked>Panel names</label><label class="chk"><input type="checkbox" id="s-safe">Safe area for text</label><label class="chk"><input type="checkbox" id="s-fill" checked>Board colour</label></div></details><button class="ic" id="zo" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button class="ic" id="zi" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button><button id="zf">Fit</button></span>
 <span class="row" id="cams"><button data-c="angle">Angle</button><button data-c="front">Front</button><button data-c="back">Back</button><button data-c="top">Top</button><label title="Background colour"><input type="color" id="vbg" value="#efd9d5" aria-label="Background colour"></label></span></div>
 <div id="mainbox"><div id="view"><canvas id="gl" aria-label="3D view of the folded pack. Drag to turn it."></canvas><p id="wait">Loading the 3D view</p><p id="hint">Drag to turn, scroll to zoom</p>
 <div class="bar"><button id="play">Unfold</button><label for="fold">Flat</label><input type="range" id="fold" min="0" max="1000" value="1000" aria-label="Fold amount"><span>Folded</span></div></div></div></div>
@@ -95,10 +95,10 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px
 <div style="display:grid;gap:14px;align-content:start"><p id="state" role="status"></p><div id="facts"></div></div></div>
 </main></div>
 <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
-<script src="engine.js?v=3"></script>
-<script src="shapes.js?v=3"></script>
-<script src="catalog.js?v=3"></script>
+<script src="engine.js?v=4"></script>
+<script src="shapes.js?v=4"></script>
+<script src="catalog.js?v=4"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-<script src="view.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="view.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body></html>
