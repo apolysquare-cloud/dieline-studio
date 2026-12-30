@@ -252,6 +252,8 @@
   addEventListener('popstate', route); addEventListener('hashchange', route);
   function start(d) {
     let o = d && d.S; try { o = o || JSON.parse(localStorage.getItem(KEY)); } catch (_) { }
+    /* lunch boxes saved before the hooked-lid version were measured at the rim: start those from the new size, keep the artwork */
+    const old = o && o.items && o.items.lunch; if (old && old.spec && 'flaps' in old.spec) o.items.lunch = { ...fresh(PRODUCTS.find(p => p.id === 'lunch')), els: old.els || [], flood: old.flood || '' };
     if (o && o.items) { S = { ...S, ...o, items: { ...S.items, ...o.items }, src: o.src || {} }; if (!prod()) S.pid = 'bag'; } else { S.items.bag.els.push({ id: 'e0', text: 'Your brand', font: 'Sans', color: '#1d1b16', w: 130, x: 125, y: 105, rot: 0 }); $('cont').hidden = true; }
     for (const k of ['dims', 'names', 'safe', 'fill']) $('s-' + k).checked = S.show[k] !== false; last = light(); hist(); filter();
     const ro = new ResizeObserver(() => { if (!model || $('editor').hidden) return; flat(); fit(); if (view) view.draw(); }); ro.observe($('sheet')); ro.observe($('view'));
