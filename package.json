@@ -1,7 +1,0 @@
-{
-  "name": "dieline-studio",
-  "private": true,
-  "version": "1.0.0",
-  "scripts": { "test": "node tests/geometry.js", "start": "npx --yes http-server -c-1 ." },
-  "devDependencies": { "clipper-lib": "6.4.2" }
-}
